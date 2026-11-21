@@ -2,6 +2,8 @@
 
 ## In progress
 
+- Verify exposed rows of data/sources.md (Attack Selection, Retrying vs Resampling, BashArena, LinuxArena) against primary sources, fix, regenerate; write docs/controlarena-repro.md (this session, by 03:50 UTC).
+
 ## Waiting on me
 
 ## Decided
