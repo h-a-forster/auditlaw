@@ -304,9 +304,8 @@ audited, when k > n).
 ## Applied to published settings
 
 The n, b and score details below come from [data/sources.md](../data/sources.md), a table
-compiled from the papers' text by a web-reading agent and passed on by the owner; unverified except the values marked in its verification section; inferred cells marked "(inf.)". The Attack Selection, Retrying vs Resampling, BashArena and LinuxArena rows
-were checked against the papers (and Attack Selection's code) on 2026-11-21; the other rows
-are unverified. All rows assume iid honest scores; step-level scores within a trajectory are
+compiled from the papers' text with LLM-assisted extraction; inferred cells are marked "(inf.)". Rows checked against the papers so far (and Attack Selection's code) are listed, value
+by value, in that file's verification section; all other rows are unverified. All rows assume iid honest scores; step-level scores within a trajectory are
 dependent, so for step-level rows the effective n is smaller than the count shown. The numbers apply the law above to those n and b; they are
 not re-analyses of the papers' data, and they do not say any paper's safety figures are wrong.
 Unless verified, each row assumes the paper fits the threshold with NumPy's linear percentile
@@ -340,7 +339,7 @@ on n honest scores and catches with strict `>`, which most of these papers do no
   stated in the text read: the threshold rule and the comparison; the step-wise budget is given
   as 0.08% in one place and 0.09% in another. The top-score mass is one sentence, not a measured pmf.
 - **Likely nulls.** Greenblatt et al. (n about 1,500 at 2%), MALT (1,014 at 5%) and Legibility
-  (499 at 2%): see the E rate / b column; the bias there is small next to their reported intervals.
+  (499 at 2%): the expected rate is within 10% of the budget (E rate / b column).
 
 {exposed_md}
 
@@ -364,8 +363,9 @@ At n=5000, b=5% the default rule's expected rate is {float(big['mean_over_budget
 
 - Nothing about any published paper's numbers or conclusions. The applied section uses each
   paper's n and b only, with an assumed threshold rule; no paper's data or logs were re-analysed.
-- The source table (data/sources.md) was compiled by another agent from the papers' text and is
-  not independently verified here; inferred entries are marked "(inf.)" there.
+- The source table (data/sources.md) was compiled from the papers' text with LLM-assisted
+  extraction and is unverified except the values in its verification section; inferred
+  entries are marked "(inf.)" there.
 - For `numpy_linear` the exact law holds for uniform scores only; for other distributions
   only the bracket is exact. Real monitor scores are usually discrete, where neither holds
   and `auditlaw.discrete` must be used with the actual score pmf.

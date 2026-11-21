@@ -1,6 +1,6 @@
 # ControlArena audit threshold: facts and a minimal repro
 
-Facts for an issue the owner may write. This file contains no issue text and nothing has been posted.
+Facts and a seeded reproduction for reporting this behaviour upstream. No issue has been filed.
 
 ## The rule
 
