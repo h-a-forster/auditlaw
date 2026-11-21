@@ -49,7 +49,7 @@ Indicator: n*b = expected count of honest samples above the threshold, and the e
 3. Moderate: Async Control (n ≈ 234 held-out, 1%), Ctrl-Z (1% of steps; per-step n unknown, so possibly null), METR monitorability (n = 120, 5%; METR re-fits the threshold inside its bootstrap, so its intervals partly cover this). Held-out calibration (Async) removes the in-sample optimism but not the variance of the realised rate.
 4. Likely null: Greenblatt (n ≈ 1,500 at 2%), MALT (1,014 at 5%), BashArena step-level 168k at 1e-3 and above, Control Tax (2,427 at 5%, threshold from ROC). Games for AI Control has no sample threshold at all.
 5. Fixed-cutoff papers (SHADE-Arena: threshold 80 for "about 1%" FPR from >= 170 benign runs, inf.) carry the same uncertainty in a different form: the 1% is itself an estimate from a few benign samples above the cut, and is reported without an interval.
-6. Intervals: rows 4, 5, 6, 8, 9, 10, 11, 15 and 16 bootstrap safety, but only row 8 (hierarchical bootstrap with threshold re-fit) and row 15 state that the threshold is re-estimated within each resample. Rows 2, 3, 13 (on the FPR), 14 and 17 report no sampling interval on safety. Whether the others' bootstraps re-fit the threshold is not stated in the text read.
+6. Intervals: rows 4, 5, 6, 8, 9, 10, 11, 15 and 16 bootstrap safety, but only row 15 states that the threshold is re-estimated within each resample (verified); row 8 was extracted as doing so, but its text read says only "hierarchical bootstrapping" (see the verification section). Rows 2, 3, 13 (on the FPR), 14 and 17 report no sampling interval on safety. Whether the others' bootstraps re-fit the threshold is not stated in the text read.
 
 ## Verification of the exposed rows (2026-11-21)
 
