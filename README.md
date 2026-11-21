@@ -77,7 +77,8 @@ Claimed: the laws above, checked against brute-force enumeration, `scipy.stats.b
 an independent high-precision integral, and Monte Carlo through `np.percentile`.
 
 All laws assume the n honest scores are iid. Step-level scores within a trajectory are
-dependent, so for step-level thresholds the effective n is smaller and the bias larger than shown.
+dependent, so for step-level thresholds the effective n is smaller than the step count and
+these laws understate the threshold's variability; how the mean shifts is not derived here.
 
 Not claimed: anything about a published paper's numbers; the uniform-exact law for
 `numpy_linear` under non-uniform scores (only the bracket is distribution-free);
