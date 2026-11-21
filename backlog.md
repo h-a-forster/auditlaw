@@ -2,7 +2,6 @@
 
 ## In progress
 
-- Verify exposed rows of data/sources.md (Attack Selection, Retrying vs Resampling, BashArena, LinuxArena) against primary sources, fix, regenerate; write docs/controlarena-repro.md (this session, by 03:50 UTC).
 
 ## Waiting on me
 
@@ -18,12 +17,17 @@
 - 2026-11-21: "negligible" cell = expected rate within 10% of b on both bracket ends and
   P(rate > 2b) < 1% under the upper bracket.
 - 2026-11-21: backlog.md is committed (local-only repo, not public).
-- 2026-11-21: data/sources.md is the owner-supplied 17-row table, copied verbatim; the applied
-  section of REPORT.md assumes each paper uses NumPy's linear percentile with strict `>`.
+- 2026-11-21: data/sources.md was compiled by a web-reading agent; rows 5, 6, 8, 12 checked against
+  the papers (and Attack Selection's code) and marked; other rows unverified. The applied section
+  assumes NumPy's linear percentile with strict `>` unless verified otherwise.
+- 2026-11-21: review R6 'Fix now' items 1-7 all applied; none skipped. Item 2 (README pointer only)
+  kept even though rows 5/6/8/12 are now verified, since the other 13 rows are not.
+- 2026-11-21: Attack Selection catches with `>=` (control_games.py:194 at 1a0b4c6); same law for
+  continuous scores, ties not modelled because the monitor's granularity is unconfirmed.
 
 ## Proposed
 
-- Milestone 2a: verify data/sources.md against each paper and its code (n honest, b, threshold
+- Milestone 2a: verify the remaining 13 rows of data/sources.md against each paper and its code (n honest, b, threshold
   rule, `>` vs `>=`, in-sample vs held-out, bootstrap re-fit); replace "(inf.)" entries; add
   page/line citations.
 - Milestone 2b: re-analyse public control-eval logs with `discrete.py` on their empirical
@@ -37,3 +41,7 @@
 - Faster discrete enumeration for n >= 1000 (log-space or float with error bound), so real
   tied pmfs at n ~ 10,000 can go through `discrete_law` instead of the two-point `top_tie_law`.
 - Safety with attack success correlated with score, and with multi-step trajectories.
+- Clustered (non-iid) honest scores: effective n for step-level thresholds (trajectory bootstrap).
+- Read the applied rows from data/sources.md instead of hard-coding them in report.py.
+- Review R6 minor: tests/test_exact.py:16 and tests/test_safety.py:49 restate the implementation;
+  replace with independent checks.

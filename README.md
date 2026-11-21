@@ -25,19 +25,17 @@ For continuous scores, `np.percentile` puts the threshold between the order stat
 X_(j) and X_(j+1), with j + g = (n - 1)(1 - b) + 1. Its expected deployed rate is
 exactly `1 - (h + 1)/(n + 1)` with `h = (n - 1)(1 - b)` for uniform scores, and lies
 between the two bracketing Beta means (n + 1 - j - 1)/(n + 1) and (n + 1 - j)/(n + 1)
-for every continuous score distribution. At n = 100, b = 1% that is 199/10100 = 1.97%:
-about twice the budget. On its own n = 50 fitting sample the rule audits 1 of 50 = 2%.
+for every continuous score distribution. At n = 100, b = 1% that is 199/10100 = 1.97%
+under uniform scores, about twice the budget; for any continuous distribution it is between
+0.99% and 1.98% (heavy upper tails pull toward the low end). On its own n = 50 fitting sample the rule audits 1 of 50 = 2%.
 
 Measured safety rises with it: under a binormal monitor with AUC 0.90, n = 100,
 b = 1%, expected safety at the fitted threshold is 0.373 against 0.304 at the true 1%
 quantile. The bias shrinks as 1/n. The full grid, the null cells and a tied-score
 example are in [results/REPORT.md](results/REPORT.md).
 
-REPORT.md also applies the law to the n and b of published control evaluations listed in
-[data/sources.md](data/sources.md) (an owner-supplied table, not re-verified here): at
-Attack Selection's n = 219, b = 0.5% the expected deployed rate is 1.9 x budget if the
-threshold is NumPy's linear percentile; with BashArena's top-score ties the threshold lands on
-the top score with probability 0.54, and strict `>` then catches nothing scoring at the top.
+REPORT.md has a section applying the law to the n and b listed in
+[data/sources.md](data/sources.md) (compiled from the papers' text by a web-reading agent and passed on by the owner; unverified except the values marked in its verification section; inferred cells marked "(inf.)").
 
 The package also gives the exact law for two alternatives: `higher`
 (`np.percentile(..., method="higher")`) and `conformal` (X_(k), k = ceil((n+1)(1-b)),
@@ -77,6 +75,9 @@ discrete_law("numpy_linear", 100, 5, support=range(11), pmf=my_pmf).rate_law()
 
 Claimed: the laws above, checked against brute-force enumeration, `scipy.stats.beta`,
 an independent high-precision integral, and Monte Carlo through `np.percentile`.
+
+All laws assume the n honest scores are iid. Step-level scores within a trajectory are
+dependent, so for step-level thresholds the effective n is smaller and the bias larger than shown.
 
 Not claimed: anything about a published paper's numbers; the uniform-exact law for
 `numpy_linear` under non-uniform scores (only the bracket is distribution-free);

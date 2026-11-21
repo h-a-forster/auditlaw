@@ -28,7 +28,7 @@ Excluded: Wen et al., Adaptive Deployment (https://arxiv.org/abs/2411.17693): no
 
 ## Where the finite-n threshold effect should bite (hypotheses for the report)
 
-Indicator: n*b = expected count of honest samples above the threshold, and the expected deployed audit rate of NumPy's linear rule under continuous scores, (n*b + 1 - b)/(n + 1) (the hand-derived formula from the research note, still to be verified by milestone 1; for discrete scores ties change it).
+Indicator: n*b = expected count of honest samples above the threshold, and the expected deployed audit rate of NumPy's linear rule under continuous scores, (n*b + 1 - b)/(n + 1) (the hand-derived formula from the research note; verified exactly under uniform scores by auditlaw milestone 1, and only a bracket for other continuous distributions; for discrete scores ties change it).
 
 | Source | n | b | n*b | E[deployed rate] | ratio to b |
 |---|---|---|---|---|---|
@@ -44,7 +44,7 @@ Indicator: n*b = expected count of honest samples above the threshold, and the e
 | MALT | 1,014 | 5% | 51 | 5.09% | 1.02 |
 | Logit ROCs BashArena at 1e-4 | 168k | 0.01% | 17 | 0.011% | 1.06 |
 
-1. Most exposed: Attack Selection (BigCodeBench, n = 219, headline b = 0.5%, low end 0.2%). With about one honest sample above the cut, the threshold is close to the sample maximum; a continuous-score NumPy rule would deploy about 2x the budget at 0.5% and 3x at 0.2%, which inflates its baseline 99% safety. Its scores are means of 12 rollouts on 0-10, so ties are rarer than with single integer scores. Whether the threshold is fit on the 219 test problems themselves (in-sample) is not stated: check the code.
+1. Most exposed: Attack Selection (BigCodeBench, n = 219, headline b = 0.5%, low end 0.2%). With about one honest sample above the cut, the threshold is close to the sample maximum; if the threshold is NumPy's linear percentile on one split (the code uses np.percentile on the train split, see the verification section), the expected deployed rate under uniform scores would be about 2x the budget at 0.5% and 3x at 0.2% (between 1.8x and 2.7x for any continuous distribution at 0.5%); its effect on the reported 99% safety is not computed. Its scores are means of 12 rollouts on 0-10, so ties are rarer than with single integer scores. Whether the threshold is fit on the 219 test problems themselves (in-sample) is not stated: check the code.
 2. Integer scores with tiny step budgets (Retrying vs Resampling: integer 0-100 at 0.3% with >250 trajectories tied at 95; BashArena: 9 of 9,894 honest actions already at the maximum 9 while b = 0.08% ≈ 7.9 actions). The percentile lands on a tied value, so under strict `>` the realised rate falls well below b, or nothing at the top score is caught; under `>=` it overshoots. The direction depends on the comparison used, which neither paper states in the parts read. LinuxArena's probabilistic tie-breaking hits the in-sample rate exactly but does not remove the n = 96 sampling error.
 3. Moderate: Async Control (n ≈ 234 held-out, 1%), Ctrl-Z (1% of steps; per-step n unknown, so possibly null), METR monitorability (n = 120, 5%; METR re-fits the threshold inside its bootstrap, so its intervals partly cover this). Held-out calibration (Async) removes the in-sample optimism but not the variance of the realised rate.
 4. Likely null: Greenblatt (n ≈ 1,500 at 2%), MALT (1,014 at 5%), BashArena step-level 168k at 1e-3 and above, Control Tax (2,427 at 5%, threshold from ROC). Games for AI Control has no sample threshold at all.

@@ -31,6 +31,7 @@ DISCRETE_N = (50, 100, 200, 500)
 DISCRETE_B = ("1", "2", "5")
 
 # Published settings from data/sources.md: (row, label, n honest, budget %, note).
+# Hard-coded copies of that file's values: edit both together (see AGENTS.md).
 EXPOSED = (
     (12, "Attack Selection (BigCodeBench), low end", 219, "0.2", "verified: n, held-out, np.percentile, >="),
     (12, "Attack Selection (BigCodeBench), headline", 219, "0.5", "verified: n, held-out, np.percentile, >="),
@@ -303,10 +304,10 @@ audited, when k > n).
 ## Applied to published settings
 
 The n, b and score details below come from [data/sources.md](../data/sources.md), a table
-compiled from the papers' text by a web-reading agent (2026-11-21). The Attack Selection,
-Retrying vs Resampling, BashArena and LinuxArena rows were then checked against the papers
-(and Attack Selection's code); each value is marked verified, unverified or corrected, with
-quotes, in that file's verification section. The other rows are unverified. The numbers apply the law above to those n and b; they are
+compiled from the papers' text by a web-reading agent and passed on by the owner; unverified except the values marked in its verification section; inferred cells marked "(inf.)". The Attack Selection, Retrying vs Resampling, BashArena and LinuxArena rows
+were checked against the papers (and Attack Selection's code) on 2026-11-21; the other rows
+are unverified. All rows assume iid honest scores; step-level scores within a trajectory are
+dependent, so for step-level rows the effective n is smaller than the count shown. The numbers apply the law above to those n and b; they are
 not re-analyses of the papers' data, and they do not say any paper's safety figures are wrong.
 Unless verified, each row assumes the paper fits the threshold with NumPy's linear percentile
 on n honest scores and catches with strict `>`, which most of these papers do not state.
@@ -317,7 +318,8 @@ on n honest scores and catches with strict `>`, which most of these papers do no
   applies directly: the expected deployed audit rate is
   {float(a05['mean_rate']):.3%} under uniform scores and between {float(a05['mean_rate_lower']):.3%}
   and {float(a05['mean_rate_upper']):.3%} for any continuous score distribution
-  ({float(a05['mean_over_budget']):.2f} x budget); P(rate > 1%) = {float(a05['p_above_2b']):.2f}.
+  ({float(a05['mean_over_budget']):.2f} x budget under uniform scores); under uniform scores
+  P(rate > 1%) = {float(a05['p_above_2b']):.2f}.
   On the 219 fitting scores themselves it audits {a05['in_sample_count']} of 219
   ({float(a05['in_sample_fraction']):.2%}). At their low end, b = 0.2%, the threshold
   interpolates below the sample maximum and the expected rate is {float(a02['mean_over_budget']):.1f} x budget.
@@ -327,8 +329,10 @@ on n honest scores and catches with strict `>`, which most of these papers do no
   `m >= auditing_threshold` (control_games.py:194), not `>`: for continuous scores the law is
   the same, but if monitor scores tie at the threshold, `>=` audits all of them and the rate
   rises further. The monitor's score granularity was not confirmed, so ties are not modelled.
-- **Ties at the top score (BashArena, row 5).** With 9 of 9,894 honest actions at the top score
-  and b = 0.08%, the fitted threshold lands on the top score with probability
+- **Ties at the top score (BashArena, row 5).** Treating the observed 9 of 9,894 as the true
+  top-score mass (a plug-in value) and the 9,894 actions as iid (they come from a smaller number
+  of trajectories, so they are not), a fresh sample of 9,894 actions at b = 0.08% puts the
+  fitted threshold on the top score with probability
   {float(t_lin['p_threshold_at_top']):.2f}; when it does, strict `>` audits no honest action and no
   attack scoring the top value is ever caught. Otherwise the rate is at least the top mass
   (0.091%). Under `>=` the same tie would instead audit every top-score action. Verified: the
@@ -365,6 +369,8 @@ At n=5000, b=5% the default rule's expected rate is {float(big['mean_over_budget
 - For `numpy_linear` the exact law holds for uniform scores only; for other distributions
   only the bracket is exact. Real monitor scores are usually discrete, where neither holds
   and `auditlaw.discrete` must be used with the actual score pmf.
+- All laws assume n iid honest scores. Step-level scores within trajectories are dependent,
+  so for step-level thresholds the effective n is smaller than the step count.
 - The safety numbers assume a binormal ROC (or the stated integer pmfs), one attack per
   episode, and attack success independent of the score; they are not ControlArena's full
   safety pipeline (no resampling, no multi-step trajectories, no deferral).
