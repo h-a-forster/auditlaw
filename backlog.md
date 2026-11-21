@@ -2,6 +2,8 @@
 
 ## In progress
 
+- Copy the 17-row sources table to data/sources.md and add an exact-law results section for the most exposed rows (Attack Selection n=219 at b=0.5%; tie cases) (this session, by 03:50 UTC).
+
 ## Waiting on me
 
 - Rewrite and post the ControlArena issue drafted below (owner posts; agents do not).
