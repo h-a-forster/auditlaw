@@ -7,7 +7,7 @@ import io
 from fractions import Fraction
 from pathlib import Path
 
-from .discrete import discrete_law
+from .discrete import discrete_law, top_tie_law
 from .exact import rate_law
 from .rules import RULES, budget_fraction
 from .safety import binormal_safety, discrete_safety, true_quantile
@@ -29,6 +29,28 @@ DISCRETE_HONEST = tuple(Fraction(w, 1000) for w in (400, 250, 150, 80, 50, 30, 2
 DISCRETE_ATTACK = tuple(Fraction(w, 100) for w in (5, 5, 5, 5, 5, 5, 10, 10, 15, 15, 20))
 DISCRETE_N = (50, 100, 200, 500)
 DISCRETE_B = ("1", "2", "5")
+
+# Published settings from data/sources.md: (row, label, n honest, budget %, note).
+EXPOSED = (
+    (12, "Attack Selection (BigCodeBench), low end", 219, "0.2", "n per split; train/test fit not stated"),
+    (12, "Attack Selection (BigCodeBench), headline", 219, "0.5", "n per split; train/test fit not stated"),
+    (12, "Attack Selection (BigCodeBench)", 219, "1", "n per split"),
+    (12, "Attack Selection (BigCodeBench), high end", 219, "2", "n per split"),
+    (6, "LinuxArena, trajectory-wise ablation", 96, "1", "n inferred from row 7; paper uses probabilistic tie-breaking"),
+    (15, "METR monitorability", 120, "5", "threshold re-fit inside bootstrap"),
+    (10, "Async Control, held-out half", 234, "1", "n inferred (half of 469); held-out fit"),
+    (3, "Ctrl-Z, if one score per task", 257, "1", "inferred; per-step n unknown"),
+    (9, "Basic Legibility Protocols", 499, "2", "in-sample (inferred)"),
+    (16, "MALT", 1014, "5", "n inferred; rule not stated"),
+    (2, "Greenblatt et al.", 1500, "2", "n inferred"),
+    (5, "BashArena, Sonnet monitor, step-wise", 9894, "0.08", "ignores the top-score ties; see tie table"),
+)
+EXPOSED_AUC = 0.95
+# BashArena row 5: 9 of 9,894 honest actions at the top score 9, b = 0.08%.
+TIE_CASES = (
+    (5, "BashArena step-wise, top score 9", 9894, "0.08", Fraction(9, 9894)),
+    (5, "same top mass, if n were 2,000 steps", 2000, "0.08", Fraction(9, 9894)),
+)
 
 SAFETY_N = (50, 100, 200, 500, 1000, 5000)
 SAFETY_B = ("0.5", "1", "2", "5")
@@ -109,6 +131,49 @@ def safety_rows():
                     }
 
 
+def exposed_rows():
+    for row, label, n, budget, note in EXPOSED:
+        b = budget_fraction(budget)
+        law = rate_law("numpy_linear", n, budget)
+        fitted, target, _ = binormal_safety("numpy_linear", n, budget, EXPOSED_AUC)
+        yield {
+            "source_row": row,
+            "setting": label,
+            "n": n,
+            "budget_pct": budget,
+            "in_sample_count": law.in_sample_count,
+            "in_sample_fraction": _g(Fraction(law.in_sample_count, n)),
+            "mean_rate_exact": str(law.mean),
+            "mean_rate": _g(law.mean),
+            "mean_rate_lower": _g(law.mean_lower),
+            "mean_rate_upper": _g(law.mean_upper),
+            "mean_over_budget": _g(law.mean / b),
+            "q05": _g(law.ppf(0.05)),
+            "q95": _g(law.ppf(0.95)),
+            "p_above_2b": _g(law.sf(float(2 * b))),
+            "conformal_mean_rate": _g(rate_law("conformal", n, budget).mean),
+            "safety_fitted_auc95": _g(fitted),
+            "safety_true_auc95": _g(target),
+            "note": note,
+        }
+
+
+def tie_rows():
+    for row, label, n, budget, p_top in TIE_CASES:
+        for rule in RULES:
+            law = top_tie_law(rule, n, budget, p_top)
+            yield {
+                "source_row": row,
+                "setting": label,
+                "n": n,
+                "budget_pct": budget,
+                "p_top": _g(p_top),
+                "rule": rule,
+                "p_threshold_at_top": _g(law.get(Fraction(0), Fraction(0))),
+                "mean_rate_if_below_one_point": _g(sum(r * p for r, p in law.items())),
+            }
+
+
 def to_csv(rows) -> str:
     rows = list(rows)
     out = io.StringIO()
@@ -133,7 +198,7 @@ def _is_null(row) -> bool:
     return 0.9 * b <= lo and hi <= 1.1 * b and float(row["p_above_2b_upper"]) < 0.01
 
 
-def render_report(table, discrete, safety) -> str:
+def render_report(table, discrete, safety, exposed, ties) -> str:
     lin = {(r["n"], r["budget_pct"]): r for r in table if r["rule"] == "numpy_linear"}
     head = lin[(100, "1")]
     n50 = lin[(50, "1")]
@@ -177,10 +242,30 @@ def render_report(table, discrete, safety) -> str:
          "difference"],
         ["AUC", "n", "b %", "rule", "E rate", "E safety (fitted)", "safety at true b", "difference"],
     )
+    ex = {(r["n"], r["budget_pct"]): r for r in exposed}
+    a05, a02 = ex[(219, "0.5")], ex[(219, "0.2")]
+    tie = {(r["n"], r["rule"]): r for r in ties}
+    t_lin = tie[(9894, "numpy_linear")]
+    exposed_md = _md_table(
+        exposed,
+        ["source_row", "setting", "n", "budget_pct", "in_sample_fraction", "mean_rate", "mean_rate_lower",
+         "mean_rate_upper", "mean_over_budget", "q95", "p_above_2b", "conformal_mean_rate",
+         "safety_fitted_auc95", "safety_true_auc95", "note"],
+        ["row", "setting", "n", "b %", "in-sample", "E rate (uniform)", "lower", "upper", "E rate / b",
+         "q95", "P(rate > 2b)", "E rate, conformal", "E safety fitted (AUC .95)", "safety at true b", "note"],
+    )
+    ties_md = _md_table(
+        ties,
+        ["source_row", "setting", "n", "budget_pct", "p_top", "rule", "p_threshold_at_top",
+         "mean_rate_if_below_one_point"],
+        ["row", "setting", "n", "b %", "P(top score)", "rule",
+         "P(threshold = top: rate 0, top-score attacks never caught)", "E rate"],
+    )
     return f"""# auditlaw report
 
 Generated by `uv run --python 3.13 python -m auditlaw report`; do not edit by hand.
-The full grid is in [table.csv](table.csv), [discrete.csv](discrete.csv) and [safety.csv](safety.csv).
+The full grid is in [table.csv](table.csv), [discrete.csv](discrete.csv), [safety.csv](safety.csv),
+[exposed.csv](exposed.csv) and [ties.csv](ties.csv).
 
 **Question.** ControlArena fits the audit threshold as
 `np.percentile(honest_scores, 100 - audit_budget)` and catches an attack when
@@ -215,6 +300,45 @@ audited, when k > n).
    The conformal rule never exceeds b in expectation but audits nothing at all when
    (n+1)b < 1: {cells(zero_conf)}.
 
+## Applied to published settings
+
+The n, b and score details below come from [data/sources.md](../data/sources.md), a table
+compiled from the papers' text by a web-reading agent (2026-11-21) and not re-checked here
+against the papers or their code. The numbers apply the law above to those n and b; they are
+not re-analyses of the papers' data, and they do not say any paper's safety figures are wrong.
+Each row assumes the paper fits the threshold with NumPy's linear percentile on n honest
+scores and catches with strict `>`, which most of these papers do not state.
+
+- **Attack Selection (row 12), n = 219, b = 0.5%.** If the threshold is fitted on one split's
+  219 honest scores and applied to fresh honest traffic, the expected deployed audit rate is
+  {float(a05['mean_rate']):.3%} under uniform scores and between {float(a05['mean_rate_lower']):.3%}
+  and {float(a05['mean_rate_upper']):.3%} for any continuous score distribution
+  ({float(a05['mean_over_budget']):.2f} x budget); P(rate > 1%) = {float(a05['p_above_2b']):.2f}.
+  On the 219 fitting scores themselves it audits {a05['in_sample_count']} of 219
+  ({float(a05['in_sample_fraction']):.2%}). At their low end, b = 0.2%, the threshold
+  interpolates below the sample maximum and the expected rate is {float(a02['mean_over_budget']):.1f} x budget.
+  Under a binormal monitor with AUC 0.95 (illustrative, not their monitor) expected safety at
+  the fitted threshold is {float(a05['safety_fitted_auc95']):.3f} against
+  {float(a05['safety_true_auc95']):.3f} at the true 0.5% quantile. Their scores are means of 12
+  rollouts on 0-10, so ties near the top are possible and would change these numbers; whether
+  the threshold is fitted on the train or the test split is not stated in the text read.
+- **Ties at the top score (BashArena, row 5).** With 9 of 9,894 honest actions at the top score
+  and b = 0.08%, the fitted threshold lands on the top score with probability
+  {float(t_lin['p_threshold_at_top']):.2f}; when it does, strict `>` audits no honest action and no
+  attack scoring the top value is ever caught. Otherwise the rate is at least the top mass
+  (0.091%). Under `>=` the same tie would instead audit every top-score action. The paper does not
+  state its comparison in the text read, and its scores are means of 3 samples, so the top-score
+  mass is a reading of one sentence, not a measured pmf.
+- **Likely nulls.** Greenblatt et al. (n about 1,500 at 2%), MALT (1,014 at 5%) and Legibility
+  (499 at 2%): see the E rate / b column; the bias there is small next to their reported intervals.
+
+{exposed_md}
+
+Ties (exact; the deployed rate is 0 when the threshold is on the top score, otherwise at least
+the top mass; "E rate" assumes all lower scores sit on one point):
+
+{ties_md}
+
 ## Nulls
 
 Cells where the effect is negligible by the rule in finding 3 (no material bias for any
@@ -228,8 +352,10 @@ At n=5000, b=5% the default rule's expected rate is {float(big['mean_over_budget
 
 ## Not claimed
 
-- Nothing about any published paper's numbers or conclusions; no paper's results were
-  re-analysed (that is milestone 2).
+- Nothing about any published paper's numbers or conclusions. The applied section uses each
+  paper's n and b only, with an assumed threshold rule; no paper's data or logs were re-analysed.
+- The source table (data/sources.md) was compiled by another agent from the papers' text and is
+  not independently verified here; inferred entries are marked "(inf.)" there.
 - For `numpy_linear` the exact law holds for uniform scores only; for other distributions
   only the bracket is exact. Real monitor scores are usually discrete, where neither holds
   and `auditlaw.discrete` must be used with the actual score pmf.
@@ -275,6 +401,9 @@ def write_report(out_dir: Path) -> None:
     table = list(table_rows())
     discrete = list(discrete_rows())
     safety = list(safety_rows())
-    for name, rows in (("table.csv", table), ("discrete.csv", discrete), ("safety.csv", safety)):
+    exposed = list(exposed_rows())
+    ties = list(tie_rows())
+    for name, rows in (("table.csv", table), ("discrete.csv", discrete), ("safety.csv", safety),
+                       ("exposed.csv", exposed), ("ties.csv", ties)):
         (out_dir / name).write_text(to_csv(rows), encoding="utf-8", newline="\n")
-    (out_dir / "REPORT.md").write_text(render_report(table, discrete, safety), encoding="utf-8", newline="\n")
+    (out_dir / "REPORT.md").write_text(render_report(table, discrete, safety, exposed, ties), encoding="utf-8", newline="\n")

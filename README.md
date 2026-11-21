@@ -33,6 +33,12 @@ b = 1%, expected safety at the fitted threshold is 0.373 against 0.304 at the tr
 quantile. The bias shrinks as 1/n. The full grid, the null cells and a tied-score
 example are in [results/REPORT.md](results/REPORT.md).
 
+REPORT.md also applies the law to the n and b of published control evaluations listed in
+[data/sources.md](data/sources.md) (an owner-supplied table, not re-verified here): at
+Attack Selection's n = 219, b = 0.5% the expected deployed rate is 1.9 x budget if the
+threshold is NumPy's linear percentile; with BashArena's top-score ties the threshold lands on
+the top score with probability 0.54, and strict `>` then catches nothing scoring at the top.
+
 The package also gives the exact law for two alternatives: `higher`
 (`np.percentile(..., method="higher")`) and `conformal` (X_(k), k = ceil((n+1)(1-b)),
 which never exceeds b in expectation but audits nothing when (n + 1) b < 1).

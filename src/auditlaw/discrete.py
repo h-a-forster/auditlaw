@@ -131,3 +131,33 @@ def discrete_law(rule: str, n: int, budget_pct, support, pmf) -> DiscreteLaw:
     joint = {key: p for key, p in joint.items() if p > 0}
     probs = tuple(Fraction(wi, denom) for wi in w)
     return DiscreteLaw(n=n, support=tuple(values), pmf=probs, joint=joint)
+
+
+def top_tie_law(rule: str, n: int, budget_pct, p_top) -> dict:
+    """Law of the deployed rate when a mass p_top of honest scores ties at the
+    maximum score and the rest lie strictly below it (any distribution there).
+
+    The threshold lands on the top score iff the lower order statistic that
+    defines it, X_(k), is at the top, i.e. at least n - k + 1 scores tie there;
+    then strict `>` audits nothing (rate 0) and attacks at the top score are
+    never caught. Otherwise the threshold is below the top and the rate is at
+    least p_top; exactly p_top when the threshold also sits above every
+    lower score, which holds when the lower scores are one point (the case
+    checked against discrete_law). Returns {0: P(top), p_top: 1 - P(top)}.
+    """
+    p = Fraction(p_top)
+    if not 0 < p < 1:
+        raise ValueError("p_top must be strictly between 0 and 1")
+    if rule == "numpy_linear":
+        k, _ = linear_index(n, budget_pct)
+    elif rule == "higher":
+        k = higher_index(n, budget_pct)
+    elif rule == "conformal":
+        k = conformal_index(n, budget_pct)
+    else:
+        raise ValueError(f"unknown rule {rule!r}; expected one of {RULES}")
+    if k == n + 1:
+        return {Fraction(0): Fraction(1)}
+    m = n - k + 1
+    below = sum(comb(n, c) * p**c * (1 - p) ** (n - c) for c in range(m))
+    return {Fraction(0): 1 - below, p: below}

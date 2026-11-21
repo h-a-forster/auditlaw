@@ -75,3 +75,13 @@ def test_np_percentile_simulation_agrees_with_exact_law():
             for key, p in exact.items():
                 p = float(p)
                 assert abs(sim.get(key, 0.0) - p) <= 4 * math.sqrt(p * (1 - p) / draws) + 1e-12
+
+
+@pytest.mark.parametrize("rule", ["numpy_linear", "higher", "conformal"])
+@pytest.mark.parametrize("n,budget,p_top", [(40, 2, Fraction(1, 30)), (60, 5, Fraction(1, 10)), (25, 10, Fraction(1, 7)), (50, "0.5", Fraction(1, 80))])
+def test_top_tie_law_equals_enumeration(rule, n, budget, p_top):
+    from auditlaw.discrete import top_tie_law
+
+    law = discrete_law(rule, n, budget, (0, 1), (1 - p_top, p_top))
+    expected = {r: p for r, p in top_tie_law(rule, n, budget, p_top).items() if p > 0}
+    assert law.rate_law() == expected
