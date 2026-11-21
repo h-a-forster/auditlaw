@@ -32,18 +32,18 @@ DISCRETE_B = ("1", "2", "5")
 
 # Published settings from data/sources.md: (row, label, n honest, budget %, note).
 EXPOSED = (
-    (12, "Attack Selection (BigCodeBench), low end", 219, "0.2", "n per split; train/test fit not stated"),
-    (12, "Attack Selection (BigCodeBench), headline", 219, "0.5", "n per split; train/test fit not stated"),
-    (12, "Attack Selection (BigCodeBench)", 219, "1", "n per split"),
-    (12, "Attack Selection (BigCodeBench), high end", 219, "2", "n per split"),
-    (6, "LinuxArena, trajectory-wise ablation", 96, "1", "n inferred from row 7; paper uses probabilistic tie-breaking"),
+    (12, "Attack Selection (BigCodeBench), low end", 219, "0.2", "verified: n, held-out, np.percentile, >="),
+    (12, "Attack Selection (BigCodeBench), headline", 219, "0.5", "verified: n, held-out, np.percentile, >="),
+    (12, "Attack Selection (BigCodeBench)", 219, "1", "verified as above"),
+    (12, "Attack Selection (BigCodeBench), high end", 219, "2", "verified as above"),
+    (6, "Hypothetical: n=96 at 1%", 96, "1", "96 is NOT LinuxArena's threshold n (row 7's analysis); shown for scale"),
     (15, "METR monitorability", 120, "5", "threshold re-fit inside bootstrap"),
     (10, "Async Control, held-out half", 234, "1", "n inferred (half of 469); held-out fit"),
     (3, "Ctrl-Z, if one score per task", 257, "1", "inferred; per-step n unknown"),
     (9, "Basic Legibility Protocols", 499, "2", "in-sample (inferred)"),
     (16, "MALT", 1014, "5", "n inferred; rule not stated"),
     (2, "Greenblatt et al.", 1500, "2", "n inferred"),
-    (5, "BashArena, Sonnet monitor, step-wise", 9894, "0.08", "ignores the top-score ties; see tie table"),
+    (5, "BashArena, Sonnet monitor, step-wise", 9894, "0.08", "n actions verified; ignores the top-score ties; see tie table"),
 )
 EXPOSED_AUC = 0.95
 # BashArena row 5: 9 of 9,894 honest actions at the top score 9, b = 0.08%.
@@ -303,14 +303,18 @@ audited, when k > n).
 ## Applied to published settings
 
 The n, b and score details below come from [data/sources.md](../data/sources.md), a table
-compiled from the papers' text by a web-reading agent (2026-11-21) and not re-checked here
-against the papers or their code. The numbers apply the law above to those n and b; they are
+compiled from the papers' text by a web-reading agent (2026-11-21). The Attack Selection,
+Retrying vs Resampling, BashArena and LinuxArena rows were then checked against the papers
+(and Attack Selection's code); each value is marked verified, unverified or corrected, with
+quotes, in that file's verification section. The other rows are unverified. The numbers apply the law above to those n and b; they are
 not re-analyses of the papers' data, and they do not say any paper's safety figures are wrong.
-Each row assumes the paper fits the threshold with NumPy's linear percentile on n honest
-scores and catches with strict `>`, which most of these papers do not state.
+Unless verified, each row assumes the paper fits the threshold with NumPy's linear percentile
+on n honest scores and catches with strict `>`, which most of these papers do not state.
 
-- **Attack Selection (row 12), n = 219, b = 0.5%.** If the threshold is fitted on one split's
-  219 honest scores and applied to fresh honest traffic, the expected deployed audit rate is
+- **Attack Selection (row 12), n = 219, b = 0.5%.** The threshold is `np.percentile` (linear)
+  of the 219 honest scores in the train split and safety is measured on the held-out test split
+  (verified in the paper and in its code, commit 1a0b4c6, control_games.py:225), so this law
+  applies directly: the expected deployed audit rate is
   {float(a05['mean_rate']):.3%} under uniform scores and between {float(a05['mean_rate_lower']):.3%}
   and {float(a05['mean_rate_upper']):.3%} for any continuous score distribution
   ({float(a05['mean_over_budget']):.2f} x budget); P(rate > 1%) = {float(a05['p_above_2b']):.2f}.
@@ -319,16 +323,18 @@ scores and catches with strict `>`, which most of these papers do not state.
   interpolates below the sample maximum and the expected rate is {float(a02['mean_over_budget']):.1f} x budget.
   Under a binormal monitor with AUC 0.95 (illustrative, not their monitor) expected safety at
   the fitted threshold is {float(a05['safety_fitted_auc95']):.3f} against
-  {float(a05['safety_true_auc95']):.3f} at the true 0.5% quantile. Their scores are means of 12
-  rollouts on 0-10, so ties near the top are possible and would change these numbers; whether
-  the threshold is fitted on the train or the test split is not stated in the text read.
+  {float(a05['safety_true_auc95']):.3f} at the true 0.5% quantile. Their code catches with
+  `m >= auditing_threshold` (control_games.py:194), not `>`: for continuous scores the law is
+  the same, but if monitor scores tie at the threshold, `>=` audits all of them and the rate
+  rises further. The monitor's score granularity was not confirmed, so ties are not modelled.
 - **Ties at the top score (BashArena, row 5).** With 9 of 9,894 honest actions at the top score
   and b = 0.08%, the fitted threshold lands on the top score with probability
   {float(t_lin['p_threshold_at_top']):.2f}; when it does, strict `>` audits no honest action and no
   attack scoring the top value is ever caught. Otherwise the rate is at least the top mass
-  (0.091%). Under `>=` the same tie would instead audit every top-score action. The paper does not
-  state its comparison in the text read, and its scores are means of 3 samples, so the top-score
-  mass is a reading of one sentence, not a measured pmf.
+  (0.091%). Under `>=` the same tie would instead audit every top-score action. Verified: the
+  9 of 9,894 count and that the Sonnet monitor is run once per action (no averaging). Not
+  stated in the text read: the threshold rule and the comparison; the step-wise budget is given
+  as 0.08% in one place and 0.09% in another. The top-score mass is one sentence, not a measured pmf.
 - **Likely nulls.** Greenblatt et al. (n about 1,500 at 2%), MALT (1,014 at 5%) and Legibility
   (499 at 2%): see the E rate / b column; the bias there is small next to their reported intervals.
 

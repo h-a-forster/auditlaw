@@ -40,14 +40,18 @@ audited, when k > n).
 ## Applied to published settings
 
 The n, b and score details below come from [data/sources.md](../data/sources.md), a table
-compiled from the papers' text by a web-reading agent (2026-11-21) and not re-checked here
-against the papers or their code. The numbers apply the law above to those n and b; they are
+compiled from the papers' text by a web-reading agent (2026-11-21). The Attack Selection,
+Retrying vs Resampling, BashArena and LinuxArena rows were then checked against the papers
+(and Attack Selection's code); each value is marked verified, unverified or corrected, with
+quotes, in that file's verification section. The other rows are unverified. The numbers apply the law above to those n and b; they are
 not re-analyses of the papers' data, and they do not say any paper's safety figures are wrong.
-Each row assumes the paper fits the threshold with NumPy's linear percentile on n honest
-scores and catches with strict `>`, which most of these papers do not state.
+Unless verified, each row assumes the paper fits the threshold with NumPy's linear percentile
+on n honest scores and catches with strict `>`, which most of these papers do not state.
 
-- **Attack Selection (row 12), n = 219, b = 0.5%.** If the threshold is fitted on one split's
-  219 honest scores and applied to fresh honest traffic, the expected deployed audit rate is
+- **Attack Selection (row 12), n = 219, b = 0.5%.** The threshold is `np.percentile` (linear)
+  of the 219 honest scores in the train split and safety is measured on the held-out test split
+  (verified in the paper and in its code, commit 1a0b4c6, control_games.py:225), so this law
+  applies directly: the expected deployed audit rate is
   0.950% under uniform scores and between 0.909%
   and 1.364% for any continuous score distribution
   (1.90 x budget); P(rate > 1%) = 0.38.
@@ -56,33 +60,35 @@ scores and catches with strict `>`, which most of these papers do not state.
   interpolates below the sample maximum and the expected rate is 3.3 x budget.
   Under a binormal monitor with AUC 0.95 (illustrative, not their monitor) expected safety at
   the fitted threshold is 0.460 against
-  0.401 at the true 0.5% quantile. Their scores are means of 12
-  rollouts on 0-10, so ties near the top are possible and would change these numbers; whether
-  the threshold is fitted on the train or the test split is not stated in the text read.
+  0.401 at the true 0.5% quantile. Their code catches with
+  `m >= auditing_threshold` (control_games.py:194), not `>`: for continuous scores the law is
+  the same, but if monitor scores tie at the threshold, `>=` audits all of them and the rate
+  rises further. The monitor's score granularity was not confirmed, so ties are not modelled.
 - **Ties at the top score (BashArena, row 5).** With 9 of 9,894 honest actions at the top score
   and b = 0.08%, the fitted threshold lands on the top score with probability
   0.54; when it does, strict `>` audits no honest action and no
   attack scoring the top value is ever caught. Otherwise the rate is at least the top mass
-  (0.091%). Under `>=` the same tie would instead audit every top-score action. The paper does not
-  state its comparison in the text read, and its scores are means of 3 samples, so the top-score
-  mass is a reading of one sentence, not a measured pmf.
+  (0.091%). Under `>=` the same tie would instead audit every top-score action. Verified: the
+  9 of 9,894 count and that the Sonnet monitor is run once per action (no averaging). Not
+  stated in the text read: the threshold rule and the comparison; the step-wise budget is given
+  as 0.08% in one place and 0.09% in another. The top-score mass is one sentence, not a measured pmf.
 - **Likely nulls.** Greenblatt et al. (n about 1,500 at 2%), MALT (1,014 at 5%) and Legibility
   (499 at 2%): see the E rate / b column; the bias there is small next to their reported intervals.
 
 | row | setting | n | b % | in-sample | E rate (uniform) | lower | upper | E rate / b | q95 | P(rate > 2b) | E rate, conformal | E safety fitted (AUC .95) | safety at true b | note |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 12 | Attack Selection (BigCodeBench), low end | 219 | 0.2 | 0.00456621 | 0.00652727 | 0.00454545 | 0.00909091 | 3.26364 | 0.0161443 | 0.634374 | 0 | 0.385878 | 0.290478 | n per split; train/test fit not stated |
-| 12 | Attack Selection (BigCodeBench), headline | 219 | 0.5 | 0.00913242 | 0.0095 | 0.00909091 | 0.0136364 | 1.9 | 0.0218962 | 0.378683 | 0.00454545 | 0.460479 | 0.401427 | n per split; train/test fit not stated |
-| 12 | Attack Selection (BigCodeBench) | 219 | 1 | 0.0136986 | 0.0144545 | 0.0136364 | 0.0181818 | 1.44545 | 0.0293266 | 0.208348 | 0.00909091 | 0.532957 | 0.499931 | n per split |
-| 12 | Attack Selection (BigCodeBench), high end | 219 | 2 | 0.0228311 | 0.0243636 | 0.0227273 | 0.0272727 | 1.21818 | 0.0430966 | 0.0763412 | 0.0181818 | 0.623742 | 0.607353 | n per split |
-| 6 | LinuxArena, trajectory-wise ablation | 96 | 1 | 0.0104167 | 0.0201031 | 0.0103093 | 0.0206186 | 2.01031 | 0.0472598 | 0.411576 | 0 | 0.567622 | 0.499931 | n inferred from row 7; paper uses probabilistic tie-breaking |
+| 12 | Attack Selection (BigCodeBench), low end | 219 | 0.2 | 0.00456621 | 0.00652727 | 0.00454545 | 0.00909091 | 3.26364 | 0.0161443 | 0.634374 | 0 | 0.385878 | 0.290478 | verified: n, held-out, np.percentile, >= |
+| 12 | Attack Selection (BigCodeBench), headline | 219 | 0.5 | 0.00913242 | 0.0095 | 0.00909091 | 0.0136364 | 1.9 | 0.0218962 | 0.378683 | 0.00454545 | 0.460479 | 0.401427 | verified: n, held-out, np.percentile, >= |
+| 12 | Attack Selection (BigCodeBench) | 219 | 1 | 0.0136986 | 0.0144545 | 0.0136364 | 0.0181818 | 1.44545 | 0.0293266 | 0.208348 | 0.00909091 | 0.532957 | 0.499931 | verified as above |
+| 12 | Attack Selection (BigCodeBench), high end | 219 | 2 | 0.0228311 | 0.0243636 | 0.0227273 | 0.0272727 | 1.21818 | 0.0430966 | 0.0763412 | 0.0181818 | 0.623742 | 0.607353 | verified as above |
+| 6 | Hypothetical: n=96 at 1% | 96 | 1 | 0.0104167 | 0.0201031 | 0.0103093 | 0.0206186 | 2.01031 | 0.0472598 | 0.411576 | 0 | 0.567622 | 0.499931 | 96 is NOT LinuxArena's threshold n (row 7's analysis); shown for scale |
 | 15 | METR monitorability | 120 | 5 | 0.05 | 0.057438 | 0.0495868 | 0.0578512 | 1.14876 | 0.095616 | 0.0362847 | 0.0495868 | 0.761188 | 0.752166 | threshold re-fit inside bootstrap |
 | 10 | Async Control, held-out half | 234 | 1 | 0.0128205 | 0.0141702 | 0.012766 | 0.0170213 | 1.41702 | 0.028223 | 0.191874 | 0.00851064 | 0.530467 | 0.499931 | n inferred (half of 469); held-out fit |
 | 3 | Ctrl-Z, if one score per task | 257 | 1 | 0.0116732 | 0.0137984 | 0.0116279 | 0.0155039 | 1.37984 | 0.0269488 | 0.171908 | 0.00775194 | 0.527734 | 0.499931 | inferred; per-step n unknown |
 | 9 | Basic Legibility Protocols | 499 | 2 | 0.0200401 | 0.02192 | 0.02 | 0.022 | 1.096 | 0.0336335 | 0.00950114 | 0.02 | 0.614959 | 0.607353 | in-sample (inferred) |
 | 16 | MALT | 1014 | 5 | 0.0502959 | 0.0508867 | 0.0502463 | 0.0512315 | 1.01773 | 0.0626811 | 4.2462e-09 | 0.0492611 | 0.753261 | 0.752166 | n inferred; rule not stated |
 | 2 | Greenblatt et al. | 1500 | 2 | 0.02 | 0.0206396 | 0.0199867 | 0.0206529 | 1.03198 | 0.0270127 | 1.00893e-05 | 0.0199867 | 0.609923 | 0.607353 | n inferred |
-| 5 | BashArena, Sonnet monitor, step-wise | 9894 | 0.08 | 0.000808571 | 0.000900899 | 0.000808489 | 0.00090955 | 1.12612 | 0.00144482 | 0.0221633 | 0.000707428 | 0.210001 | 0.203345 | ignores the top-score ties; see tie table |
+| 5 | BashArena, Sonnet monitor, step-wise | 9894 | 0.08 | 0.000808571 | 0.000900899 | 0.000808489 | 0.00090955 | 1.12612 | 0.00144482 | 0.0221633 | 0.000707428 | 0.210001 | 0.203345 | n actions verified; ignores the top-score ties; see tie table |
 
 Ties (exact; the deployed rate is 0 when the threshold is on the top score, otherwise at least
 the top mass; "E rate" assumes all lower scores sit on one point):
