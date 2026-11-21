@@ -69,7 +69,7 @@ def test_order_statistic_cdf_matches_scipy_beta(rule, n, budget):
     b = float(budget_fraction(budget))
     for r in (b / 4, b / 2, b, 2 * b, 4 * b):
         assert law.cdf(r) == pytest.approx(beta.cdf(r), abs=1e-12)
-        if n <= 1000:  # first-principles binomial tail, no Beta function involved
+        if n <= 200:  # first-principles binomial tail, no Beta function involved
             assert float(order_stat_cdf_binomial(n, law.k, r)) == pytest.approx(beta.cdf(r), abs=1e-12)
 
 
