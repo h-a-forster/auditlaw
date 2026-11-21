@@ -45,3 +45,4 @@
 - Read the applied rows from data/sources.md instead of hard-coding them in report.py.
 - Review R6 minor: tests/test_exact.py:16 and tests/test_safety.py:49 restate the implementation;
   replace with independent checks.
+- Apply the verified sources (proj_ideas/research/auditlaw-m2-sources-verified.md, 2026-11-21) before relying on REPORT's 'Applied to published settings': Attack Selection uses a held-out train half and >= on a 1/12 grid (still exposed); BashArena's headline uses ~31.5k honest actions, not 200, so the tie case applies only to its Sonnet side run; LinuxArena's 96 honest runs are the blog's, not the paper's; Retrying vs Resampling is not exposed
