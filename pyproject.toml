@@ -1,0 +1,30 @@
+[project]
+name = "auditlaw"
+version = "0.1.0"
+description = "Exact finite-sample law of the realised audit rate when an AI-control audit threshold is an empirical percentile of n honest scores"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "mpmath==1.4.1",
+    "numpy==2.5.4",
+    "scipy==1.18.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.uv]
+# Wheels only for the compiled dependencies; nothing newer than a week before the lock.
+no-build-package = ["numpy", "scipy"]
+exclude-newer = "2026-11-13T00:00:00Z"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

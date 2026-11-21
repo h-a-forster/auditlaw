@@ -1,0 +1,85 @@
+from fractions import Fraction
+
+import numpy as np
+import pytest
+from scipy import integrate, stats
+
+from auditlaw.exact import LinearUniformLaw, OrderStatLaw, order_stat_cdf_binomial, rate_law
+from auditlaw.rules import budget_fraction
+
+GRID_N = (50, 100, 200, 500, 1000, 5000)
+GRID_B = ("0.1", "0.5", "1", "2", "5")
+GRID = [(n, b) for n in GRID_N for b in GRID_B]
+
+
+@pytest.mark.parametrize("n,budget", GRID)
+def test_linear_uniform_mean_formula(n, budget):
+    h = (n - 1) * (1 - budget_fraction(budget))
+    assert rate_law("numpy_linear", n, budget).mean == 1 - (h + 1) / (n + 1)
+
+
+def test_headline_mean_is_199_over_10100():
+    assert rate_law("numpy_linear", 100, 1).mean == Fraction(199, 10100)
+
+
+@pytest.mark.parametrize("n,budget", [(50, "1"), (100, "1"), (200, "0.5"), (500, "5"), (1000, "2")])
+def test_linear_mean_agrees_with_its_own_cdf(n, budget):
+    """The mean (product of two Beta means) and the CDF (conditioning on W) are
+    separate derivations; integrating the survival function must give the mean."""
+    law = rate_law("numpy_linear", n, budget)
+    hi = law.upper.ppf(1 - 1e-13)
+    integral, _ = integrate.quad(law.sf, 0, hi, limit=200, epsabs=1e-13, epsrel=1e-11)
+    assert integral == pytest.approx(float(law.mean), rel=1e-8)
+
+
+@pytest.mark.parametrize("n,budget", [(50, "1"), (50, "5"), (100, "1"), (200, "2")])
+def test_linear_cdf_matches_high_precision_route(n, budget):
+    law = rate_law("numpy_linear", n, budget)
+    assert isinstance(law, LinearUniformLaw)
+    for p in (0.01, 0.2, 0.5, 0.8, 0.99):
+        r = law.upper.ppf(p)
+        assert law.cdf(r) == pytest.approx(float(law.cdf_mp(r)), abs=1e-11)
+
+
+@pytest.mark.parametrize("n,budget", GRID)
+def test_linear_law_sits_inside_its_bracket_and_inverts(n, budget):
+    law = rate_law("numpy_linear", n, budget)
+    assert law.mean_lower < law.mean < law.mean_upper
+    for p in (0.05, 0.5, 0.95):
+        r = law.ppf(p)
+        assert law.cdf(r) == pytest.approx(p, abs=1e-10)
+        assert law.upper.cdf(r) <= law.cdf(r) <= law.lower.cdf(r)
+
+
+def test_integer_index_collapses_to_one_order_statistic():
+    law = rate_law("numpy_linear", 101, 1)
+    assert law == OrderStatLaw(101, 100)
+    assert law.mean == Fraction(2, 102)
+
+
+@pytest.mark.parametrize("rule", ["higher", "conformal"])
+@pytest.mark.parametrize("n,budget", GRID)
+def test_order_statistic_cdf_matches_scipy_beta(rule, n, budget):
+    law = rate_law(rule, n, budget)
+    if law.degenerate:
+        assert (law.cdf(0.0), law.sf(0.0), law.ppf(0.5), law.mean) == (1.0, 0.0, 0.0, 0)
+        return
+    beta = stats.beta(n + 1 - law.k, law.k)
+    assert float(law.mean) == pytest.approx(beta.mean(), rel=1e-13)
+    b = float(budget_fraction(budget))
+    for r in (b / 4, b / 2, b, 2 * b, 4 * b):
+        assert law.cdf(r) == pytest.approx(beta.cdf(r), abs=1e-12)
+        if n <= 1000:  # first-principles binomial tail, no Beta function involved
+            assert float(order_stat_cdf_binomial(n, law.k, r)) == pytest.approx(beta.cdf(r), abs=1e-12)
+
+
+@pytest.mark.parametrize("n,budget", GRID)
+def test_conformal_never_exceeds_budget_in_expectation(n, budget):
+    b = budget_fraction(budget)
+    assert rate_law("conformal", n, budget).mean <= b
+    assert rate_law("higher", n, budget).mean <= rate_law("numpy_linear", n, budget).mean
+
+
+def test_higher_is_the_lower_bracket_of_linear():
+    for n, budget in GRID:
+        assert rate_law("higher", n, budget) == rate_law("numpy_linear", n, budget).lower
