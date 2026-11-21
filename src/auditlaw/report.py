@@ -304,9 +304,8 @@ audited, when k > n).
 ## Applied to published settings
 
 The n, b and score details below come from [data/sources.md](../data/sources.md), a table
-compiled from the papers' text by a web-reading agent and passed on by the owner; unverified except the values marked in its verification section; inferred cells marked "(inf.)". The Attack Selection, Retrying vs Resampling, BashArena and LinuxArena rows
-were checked against the papers (and Attack Selection's code) on 2026-11-21; the other rows
-are unverified. All rows assume iid honest scores; step-level scores within a trajectory are
+compiled from the papers' text by a web-reading agent and passed on by the owner; unverified except the values marked in its verification section; inferred cells marked "(inf.)". Rows checked against the papers so far (and Attack Selection's code) are listed, value
+by value, in that file's verification section; all other rows are unverified. All rows assume iid honest scores; step-level scores within a trajectory are
 dependent, so for step-level rows the effective n is smaller than the count shown. The numbers apply the law above to those n and b; they are
 not re-analyses of the papers' data, and they do not say any paper's safety figures are wrong.
 Unless verified, each row assumes the paper fits the threshold with NumPy's linear percentile
