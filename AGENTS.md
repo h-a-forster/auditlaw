@@ -4,7 +4,7 @@
 
 ```bash
 uv run --python 3.13 pytest -q && uv run --python 3.13 python -m auditlaw table --n 100 --budget 1 | grep -F "199/10100"
-uv run --python 3.13 python -m auditlaw report && git diff --stat results/   # results must not drift
+uv run --python 3.13 python -m auditlaw report && git diff --stat results/   # 2-3 min; results must not drift
 ```
 
 ## Invariants

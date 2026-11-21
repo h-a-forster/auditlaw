@@ -48,9 +48,11 @@ Unless verified, each row assumes the paper fits the threshold with NumPy's line
 on n honest scores and catches with strict `>`, which most of these papers do not state.
 
 - **Attack Selection (row 12), n = 219, b = 0.5%.** The threshold is `np.percentile` (linear)
-  of the 219 honest scores in the train split and safety is measured on the held-out test split
-  (verified in the paper and in its code, commit 1a0b4c6, control_games.py:225), so this law
-  applies directly: the expected deployed audit rate is
+  of the 219 honest scores in each split's train half and safety is measured on the attacks in
+  the held-out test half (paper §3; code, commit 1a0b4c6: control_games.py:225 and
+  robust_estimation.py `run_single_split_game`), so this law applies directly. The threshold
+  sits 91% of the way from the 3rd-largest to the
+  2nd-largest honest score, and the expected deployed audit rate is
   0.950% under uniform scores and between 0.909%
   and 1.364% for any continuous score distribution
   (1.90 x budget under uniform scores); under uniform scores
@@ -61,45 +63,67 @@ on n honest scores and catches with strict `>`, which most of these papers do no
   Under a binormal monitor with AUC 0.95 (illustrative, not their monitor) expected safety at
   the fitted threshold is 0.460 against
   0.401 at the true 0.5% quantile. Their code catches with
-  `m >= auditing_threshold` (control_games.py:194), not `>`: for continuous scores the law is
-  the same, but if monitor scores tie at the threshold, `>=` audits all of them and the rate
-  rises further. The monitor's score granularity was not confirmed, so ties are not modelled.
-- **Ties at the top score (BashArena, row 5).** Treating the observed 9 of 9,894 as the true
-  top-score mass (a plug-in value) and the 9,894 actions as iid (they come from a smaller number
-  of trajectories, so they are not), a fresh sample of 9,894 actions at b = 0.08% puts the
+  `m >= auditing_threshold` (control_games.py:194), and each monitor score is the mean of 12
+  rollouts on 0-10 (§3; config `"aggregation_T": "mean"`), so scores lie on a 1/12 grid and can
+  tie at the threshold. `>=` audits every tied honest score, so for a given threshold the
+  deployed rate is at least the strict-`>` rate; the continuous-score figures above do not model
+  these ties, because the monitor's score distribution is not public.
+- **Ties at the top score (BashArena Sonnet-monitor side analysis, row 5).** This applies only
+  to the side analysis with Claude Sonnet 4.5 as a single-call monitor (§4.3; Fig. 5 caption:
+  n=200 trajectories), not to the headline. Treating the observed 9 of 9,894 as the true
+  top-score mass (a plug-in value) and the 9,894 actions as iid (they come from 200
+  trajectories, so they are not), a fresh sample of 9,894 actions at b = 0.08% puts the
   fitted threshold on the top score with probability
   0.54; when it does, strict `>` audits no honest action and no
   attack scoring the top value is ever caught. Otherwise the rate is at least the top mass
-  (0.091%). Under `>=` the same tie would instead audit every top-score action. Verified: the
-  9 of 9,894 count and that the Sonnet monitor is run once per action (no averaging). Not
+  (0.091%). Under `>=` the same tie would instead audit every top-score action. Not
   stated in the text read: the threshold rule and the comparison; the step-wise budget is given
   as 0.08% in one place and 0.09% in another. The top-score mass is one sentence, not a measured pmf.
+- **Not exposed.** BashArena's headline averages three GPT-4.1 mini scores per action and takes
+  its FPR from the Sonnet 4.5 honest runs on all 637 main tasks (quotes in data/sources.md, row 5), about
+  31,500 actions (inferred from 9,894 actions per 200 trajectories): the
+  expected rate is 1.04 x budget. Retrying vs Resampling uses
+  about 40,000 honest steps at 0.3% (inferred: 119 honest steps above the cut),
+  re-fits the threshold in each hierarchical bootstrap resample (§2.3) and breaks score ties by
+  jitter or by the second-highest score (App. H.2, §5): expected rate
+  1.008 x budget, and the integer-tie case does not arise.
+  LinuxArena is left out: its 1% thresholds are fit on a model-matched honest run whose size the
+  text read does not give (§5.1); the 96 honest trajectories are the Logit ROCs post's own
+  LinuxArena dataset.
+- **Logit ROCs (row 7).** Its BashArena data is about 40,000 benign steps with 5 monitor
+  samples each (~168k samples), so at FPR 1e-4 only about 4 independent steps lie above the cut
+  and the expected rate of an empirical cutoff is 1.25 x the
+  target. The post's two counts do not reconcile (40k x 5 would be 200k samples); at the
+  33,600 steps that ~168k samples imply, it is 1.30 x.
 - **Likely nulls.** Greenblatt et al. (n about 1,500 at 2%), MALT (1,014 at 5%) and Legibility
-  (499 at 2%): the expected rate is within 10% of the budget (E rate / b column).
+  (499 at 2%; it re-fits the threshold in every bootstrap resample after Gaussian jitter,
+  App. C.1): the expected rate is within 10% of the budget (E rate / b column).
 
 | row | setting | n | b % | in-sample | E rate (uniform) | lower | upper | E rate / b | q95 | P(rate > 2b) | E rate, conformal | E safety fitted (AUC .95) | safety at true b | note |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 12 | Attack Selection (BigCodeBench), low end | 219 | 0.2 | 0.00456621 | 0.00652727 | 0.00454545 | 0.00909091 | 3.26364 | 0.0161443 | 0.634374 | 0 | 0.385878 | 0.290478 | verified: n, held-out, np.percentile, >= |
-| 12 | Attack Selection (BigCodeBench), headline | 219 | 0.5 | 0.00913242 | 0.0095 | 0.00909091 | 0.0136364 | 1.9 | 0.0218962 | 0.378683 | 0.00454545 | 0.460479 | 0.401427 | verified: n, held-out, np.percentile, >= |
+| 12 | Attack Selection (BigCodeBench), low end | 219 | 0.2 | 0.00456621 | 0.00652727 | 0.00454545 | 0.00909091 | 3.26364 | 0.0161443 | 0.634374 | 0 | 0.385878 | 0.290478 | verified: n, held-out, np.percentile, >= on a 1/12 grid |
+| 12 | Attack Selection (BigCodeBench), headline | 219 | 0.5 | 0.00913242 | 0.0095 | 0.00909091 | 0.0136364 | 1.9 | 0.0218962 | 0.378683 | 0.00454545 | 0.460479 | 0.401427 | verified: n, held-out, np.percentile, >= on a 1/12 grid |
 | 12 | Attack Selection (BigCodeBench) | 219 | 1 | 0.0136986 | 0.0144545 | 0.0136364 | 0.0181818 | 1.44545 | 0.0293266 | 0.208348 | 0.00909091 | 0.532957 | 0.499931 | verified as above |
 | 12 | Attack Selection (BigCodeBench), high end | 219 | 2 | 0.0228311 | 0.0243636 | 0.0227273 | 0.0272727 | 1.21818 | 0.0430966 | 0.0763412 | 0.0181818 | 0.623742 | 0.607353 | verified as above |
-| 6 | Hypothetical: n=96 at 1% | 96 | 1 | 0.0104167 | 0.0201031 | 0.0103093 | 0.0206186 | 2.01031 | 0.0472598 | 0.411576 | 0 | 0.567622 | 0.499931 | 96 is NOT LinuxArena's threshold n (row 7's analysis); shown for scale |
 | 15 | METR monitorability | 120 | 5 | 0.05 | 0.057438 | 0.0495868 | 0.0578512 | 1.14876 | 0.095616 | 0.0362847 | 0.0495868 | 0.761188 | 0.752166 | threshold re-fit inside bootstrap |
 | 10 | Async Control, held-out half | 234 | 1 | 0.0128205 | 0.0141702 | 0.012766 | 0.0170213 | 1.41702 | 0.028223 | 0.191874 | 0.00851064 | 0.530467 | 0.499931 | n inferred (half of 469); held-out fit |
 | 3 | Ctrl-Z, if one score per task | 257 | 1 | 0.0116732 | 0.0137984 | 0.0116279 | 0.0155039 | 1.37984 | 0.0269488 | 0.171908 | 0.00775194 | 0.527734 | 0.499931 | inferred; per-step n unknown |
-| 9 | Basic Legibility Protocols | 499 | 2 | 0.0200401 | 0.02192 | 0.02 | 0.022 | 1.096 | 0.0336335 | 0.00950114 | 0.02 | 0.614959 | 0.607353 | in-sample (inferred) |
+| 9 | Basic Legibility Protocols | 499 | 2 | 0.0200401 | 0.02192 | 0.02 | 0.022 | 1.096 | 0.0336335 | 0.00950114 | 0.02 | 0.614959 | 0.607353 | in-sample; threshold re-fit per resample after jitter |
 | 16 | MALT | 1014 | 5 | 0.0502959 | 0.0508867 | 0.0502463 | 0.0512315 | 1.01773 | 0.0626811 | 4.2462e-09 | 0.0492611 | 0.753261 | 0.752166 | n inferred; rule not stated |
 | 2 | Greenblatt et al. | 1500 | 2 | 0.02 | 0.0206396 | 0.0199867 | 0.0206529 | 1.03198 | 0.0270127 | 1.00893e-05 | 0.0199867 | 0.609923 | 0.607353 | n inferred |
-| 5 | BashArena, Sonnet monitor, step-wise | 9894 | 0.08 | 0.000808571 | 0.000900899 | 0.000808489 | 0.00090955 | 1.12612 | 0.00144482 | 0.0221633 | 0.000707428 | 0.210001 | 0.203345 | n actions verified; ignores the top-score ties; see tie table |
+| 5 | BashArena, Sonnet monitor (side analysis), step-wise | 9894 | 0.08 | 0.000808571 | 0.000900899 | 0.000808489 | 0.00090955 | 1.12612 | 0.00144482 | 0.0221633 | 0.000707428 | 0.210001 | 0.203345 | n actions verified; ignores the top-score ties; see tie table |
+| 5 | BashArena headline, GPT-4.1 mini monitor, step-wise | 31500 | 0.08 | 0.000825397 | 0.000831694 | 0.000825371 | 0.000857116 | 1.03962 | 0.00111478 | 6.42065e-05 | 0.000793626 | 0.205476 | 0.203345 | n inferred; mean of 3 scores; actions are not iid |
+| 8 | Retrying vs Resampling, step-wise | 40000 | 0.3 | 0.003 | 0.00302485 | 0.00299993 | 0.00302492 | 1.00828 | 0.00349015 | 0 | 0.00299993 | 0.337267 | 0.336656 | n inferred; ties broken; threshold re-fit per bootstrap |
+| 7 | Logit ROCs, BashArena steps, FPR 1e-4 | 40000 | 0.01 | 0.0001 | 0.000124994 | 9.99975e-05 | 0.000124997 | 1.24994 | 0.000228819 | 0.0996003 | 9.99975e-05 | 0.0882992 | 0.0818338 | n = steps, not monitor samples |
 
 Ties (exact; the deployed rate is 0 when the threshold is on the top score, otherwise at least
 the top mass; "E rate" assumes all lower scores sit on one point):
 
 | row | setting | n | b % | P(top score) | rule | P(threshold = top: rate 0, top-score attacks never caught) | E rate |
 |---|---|---|---|---|---|---|---|
-| 5 | BashArena step-wise, top score 9 | 9894 | 0.08 | 0.000909642 | numpy_linear | 0.544407 | 0.000414426 |
-| 5 | BashArena step-wise, top score 9 | 9894 | 0.08 | 0.000909642 | higher | 0.67621 | 0.000294533 |
-| 5 | BashArena step-wise, top score 9 | 9894 | 0.08 | 0.000909642 | conformal | 0.793343 | 0.000187983 |
+| 5 | BashArena Sonnet monitor (side analysis), top score 9 | 9894 | 0.08 | 0.000909642 | numpy_linear | 0.544407 | 0.000414426 |
+| 5 | BashArena Sonnet monitor (side analysis), top score 9 | 9894 | 0.08 | 0.000909642 | higher | 0.67621 | 0.000294533 |
+| 5 | BashArena Sonnet monitor (side analysis), top score 9 | 9894 | 0.08 | 0.000909642 | conformal | 0.793343 | 0.000187983 |
 | 5 | same top mass, if n were 2,000 steps | 2000 | 0.08 | 0.000909642 | numpy_linear | 0.274526 | 0.000659922 |
 | 5 | same top mass, if n were 2,000 steps | 2000 | 0.08 | 0.000909642 | higher | 0.542986 | 0.000415719 |
 | 5 | same top mass, if n were 2,000 steps | 2000 | 0.08 | 0.000909642 | conformal | 0.837992 | 0.000147369 |

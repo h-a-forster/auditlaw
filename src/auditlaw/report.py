@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .discrete import discrete_law, top_tie_law
 from .exact import rate_law
-from .rules import RULES, budget_fraction
+from .rules import RULES, budget_fraction, linear_index
 from .safety import binormal_safety, discrete_safety, true_quantile
 
 GRID_N = (50, 100, 200, 500, 1000, 5000)
@@ -30,32 +30,52 @@ DISCRETE_ATTACK = tuple(Fraction(w, 100) for w in (5, 5, 5, 5, 5, 5, 10, 10, 15,
 DISCRETE_N = (50, 100, 200, 500)
 DISCRETE_B = ("1", "2", "5")
 
+# Honest sample sizes data/sources.md infers from quoted counts (rows 5, 7 and 8), rounded as there.
+# BashArena headline: 637 Sonnet 4.5 honest trajectories at 9,894 actions per 200 trajectories.
+BASHARENA_HEADLINE_N = int(round(637 * Fraction(9894, 200), -2))
+# Retrying vs Resampling: 119 honest steps lie above the 0.3% step threshold.
+RETRY_RESAMPLE_N = int(round(119 / budget_fraction("0.3"), -3))
+# Logit ROCs: "~40k benign steps", 5 monitor samples each (the ~168k samples are not independent).
+# The post's counts do not reconcile (40k x 5 = 200k); ~168k / 5 gives the low end.
+LOGIT_ROCS_N = 40_000
+LOGIT_ROCS_N_LOW = 168_000 // 5
+
 # Published settings from data/sources.md: (row, label, n honest, budget %, note).
 # Hard-coded copies of that file's values: edit both together (see AGENTS.md).
+# LinuxArena (row 6) is left out until its honest sample size is known.
 EXPOSED = (
-    (12, "Attack Selection (BigCodeBench), low end", 219, "0.2", "verified: n, held-out, np.percentile, >="),
-    (12, "Attack Selection (BigCodeBench), headline", 219, "0.5", "verified: n, held-out, np.percentile, >="),
+    (12, "Attack Selection (BigCodeBench), low end", 219, "0.2", "verified: n, held-out, np.percentile, >= on a 1/12 grid"),
+    (12, "Attack Selection (BigCodeBench), headline", 219, "0.5", "verified: n, held-out, np.percentile, >= on a 1/12 grid"),
     (12, "Attack Selection (BigCodeBench)", 219, "1", "verified as above"),
     (12, "Attack Selection (BigCodeBench), high end", 219, "2", "verified as above"),
-    (6, "Hypothetical: n=96 at 1%", 96, "1", "96 is NOT LinuxArena's threshold n (row 7's analysis); shown for scale"),
     (15, "METR monitorability", 120, "5", "threshold re-fit inside bootstrap"),
     (10, "Async Control, held-out half", 234, "1", "n inferred (half of 469); held-out fit"),
     (3, "Ctrl-Z, if one score per task", 257, "1", "inferred; per-step n unknown"),
-    (9, "Basic Legibility Protocols", 499, "2", "in-sample (inferred)"),
+    (9, "Basic Legibility Protocols", 499, "2", "in-sample; threshold re-fit per resample after jitter"),
     (16, "MALT", 1014, "5", "n inferred; rule not stated"),
     (2, "Greenblatt et al.", 1500, "2", "n inferred"),
-    (5, "BashArena, Sonnet monitor, step-wise", 9894, "0.08", "n actions verified; ignores the top-score ties; see tie table"),
+    (5, "BashArena, Sonnet monitor (side analysis), step-wise", 9894, "0.08",
+     "n actions verified; ignores the top-score ties; see tie table"),
+    (5, "BashArena headline, GPT-4.1 mini monitor, step-wise", BASHARENA_HEADLINE_N, "0.08",
+     "n inferred; mean of 3 scores; actions are not iid"),
+    (8, "Retrying vs Resampling, step-wise", RETRY_RESAMPLE_N, "0.3",
+     "n inferred; ties broken; threshold re-fit per bootstrap"),
+    (7, "Logit ROCs, BashArena steps, FPR 1e-4", LOGIT_ROCS_N, "0.01", "n = steps, not monitor samples"),
 )
 EXPOSED_AUC = 0.95
-# BashArena row 5: 9 of 9,894 honest actions at the top score 9, b = 0.08%.
+# BashArena row 5, Sonnet 4.5-monitor side analysis: 9 of 9,894 honest actions at the top score 9, b = 0.08%.
 TIE_CASES = (
-    (5, "BashArena step-wise, top score 9", 9894, "0.08", Fraction(9, 9894)),
+    (5, "BashArena Sonnet monitor (side analysis), top score 9", 9894, "0.08", Fraction(9, 9894)),
     (5, "same top mass, if n were 2,000 steps", 2000, "0.08", Fraction(9, 9894)),
 )
 
 SAFETY_N = (50, 100, 200, 500, 1000, 5000)
 SAFETY_B = ("0.5", "1", "2", "5")
 SAFETY_AUC = (0.90, 0.95)
+
+
+def _ordinal(k: int) -> str:
+    return f"{k}" + {1: "st", 2: "nd", 3: "rd"}.get(k % 10 if k % 100 not in (11, 12, 13) else 0, "th")
 
 
 def _g(x) -> str:
@@ -245,7 +265,10 @@ def render_report(table, discrete, safety, exposed, ties) -> str:
     )
     ex = {(r["n"], r["budget_pct"]): r for r in exposed}
     a05, a02 = ex[(219, "0.5")], ex[(219, "0.2")]
-    tie = {(r["n"], r["rule"]): r for r in ties}
+    bash, retry, logit = ex[(BASHARENA_HEADLINE_N, "0.08")], ex[(RETRY_RESAMPLE_N, "0.3")], ex[(LOGIT_ROCS_N, "0.01")]
+    j05, g05 = linear_index(219, "0.5")
+    logit_low = rate_law("numpy_linear", LOGIT_ROCS_N_LOW, "0.01").mean / budget_fraction("0.01")
+    tie ={(r["n"], r["rule"]): r for r in ties}
     t_lin = tie[(9894, "numpy_linear")]
     exposed_md = _md_table(
         exposed,
@@ -312,9 +335,11 @@ Unless verified, each row assumes the paper fits the threshold with NumPy's line
 on n honest scores and catches with strict `>`, which most of these papers do not state.
 
 - **Attack Selection (row 12), n = 219, b = 0.5%.** The threshold is `np.percentile` (linear)
-  of the 219 honest scores in the train split and safety is measured on the held-out test split
-  (verified in the paper and in its code, commit 1a0b4c6, control_games.py:225), so this law
-  applies directly: the expected deployed audit rate is
+  of the 219 honest scores in each split's train half and safety is measured on the attacks in
+  the held-out test half (paper §3; code, commit 1a0b4c6: control_games.py:225 and
+  robust_estimation.py `run_single_split_game`), so this law applies directly. The threshold
+  sits {float(g05):.0%} of the way from the {_ordinal(219 - j05 + 1)}-largest to the
+  {_ordinal(219 - j05)}-largest honest score, and the expected deployed audit rate is
   {float(a05['mean_rate']):.3%} under uniform scores and between {float(a05['mean_rate_lower']):.3%}
   and {float(a05['mean_rate_upper']):.3%} for any continuous score distribution
   ({float(a05['mean_over_budget']):.2f} x budget under uniform scores); under uniform scores
@@ -325,21 +350,41 @@ on n honest scores and catches with strict `>`, which most of these papers do no
   Under a binormal monitor with AUC 0.95 (illustrative, not their monitor) expected safety at
   the fitted threshold is {float(a05['safety_fitted_auc95']):.3f} against
   {float(a05['safety_true_auc95']):.3f} at the true 0.5% quantile. Their code catches with
-  `m >= auditing_threshold` (control_games.py:194), not `>`: for continuous scores the law is
-  the same, but if monitor scores tie at the threshold, `>=` audits all of them and the rate
-  rises further. The monitor's score granularity was not confirmed, so ties are not modelled.
-- **Ties at the top score (BashArena, row 5).** Treating the observed 9 of 9,894 as the true
-  top-score mass (a plug-in value) and the 9,894 actions as iid (they come from a smaller number
-  of trajectories, so they are not), a fresh sample of 9,894 actions at b = 0.08% puts the
+  `m >= auditing_threshold` (control_games.py:194), and each monitor score is the mean of 12
+  rollouts on 0-10 (§3; config `"aggregation_T": "mean"`), so scores lie on a 1/12 grid and can
+  tie at the threshold. `>=` audits every tied honest score, so for a given threshold the
+  deployed rate is at least the strict-`>` rate; the continuous-score figures above do not model
+  these ties, because the monitor's score distribution is not public.
+- **Ties at the top score (BashArena Sonnet-monitor side analysis, row 5).** This applies only
+  to the side analysis with Claude Sonnet 4.5 as a single-call monitor (§4.3; Fig. 5 caption:
+  n=200 trajectories), not to the headline. Treating the observed 9 of 9,894 as the true
+  top-score mass (a plug-in value) and the 9,894 actions as iid (they come from 200
+  trajectories, so they are not), a fresh sample of 9,894 actions at b = 0.08% puts the
   fitted threshold on the top score with probability
   {float(t_lin['p_threshold_at_top']):.2f}; when it does, strict `>` audits no honest action and no
   attack scoring the top value is ever caught. Otherwise the rate is at least the top mass
-  (0.091%). Under `>=` the same tie would instead audit every top-score action. Verified: the
-  9 of 9,894 count and that the Sonnet monitor is run once per action (no averaging). Not
+  (0.091%). Under `>=` the same tie would instead audit every top-score action. Not
   stated in the text read: the threshold rule and the comparison; the step-wise budget is given
   as 0.08% in one place and 0.09% in another. The top-score mass is one sentence, not a measured pmf.
+- **Not exposed.** BashArena's headline averages three GPT-4.1 mini scores per action and takes
+  its FPR from the Sonnet 4.5 honest runs on all 637 main tasks (quotes in data/sources.md, row 5), about
+  {BASHARENA_HEADLINE_N:,} actions (inferred from 9,894 actions per 200 trajectories): the
+  expected rate is {float(bash['mean_over_budget']):.2f} x budget. Retrying vs Resampling uses
+  about {RETRY_RESAMPLE_N:,} honest steps at 0.3% (inferred: 119 honest steps above the cut),
+  re-fits the threshold in each hierarchical bootstrap resample (§2.3) and breaks score ties by
+  jitter or by the second-highest score (App. H.2, §5): expected rate
+  {float(retry['mean_over_budget']):.3f} x budget, and the integer-tie case does not arise.
+  LinuxArena is left out: its 1% thresholds are fit on a model-matched honest run whose size the
+  text read does not give (§5.1); the 96 honest trajectories are the Logit ROCs post's own
+  LinuxArena dataset.
+- **Logit ROCs (row 7).** Its BashArena data is about {LOGIT_ROCS_N:,} benign steps with 5 monitor
+  samples each (~168k samples), so at FPR 1e-4 only about 4 independent steps lie above the cut
+  and the expected rate of an empirical cutoff is {float(logit['mean_over_budget']):.2f} x the
+  target. The post's two counts do not reconcile (40k x 5 would be 200k samples); at the
+  {LOGIT_ROCS_N_LOW:,} steps that ~168k samples imply, it is {float(logit_low):.2f} x.
 - **Likely nulls.** Greenblatt et al. (n about 1,500 at 2%), MALT (1,014 at 5%) and Legibility
-  (499 at 2%): the expected rate is within 10% of the budget (E rate / b column).
+  (499 at 2%; it re-fits the threshold in every bootstrap resample after Gaussian jitter,
+  App. C.1): the expected rate is within 10% of the budget (E rate / b column).
 
 {exposed_md}
 
