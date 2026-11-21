@@ -35,7 +35,7 @@ quantile. The bias shrinks as 1/n. The full grid, the null cells and a tied-scor
 example are in [results/REPORT.md](results/REPORT.md).
 
 REPORT.md has a section applying the law to the n and b listed in
-[data/sources.md](data/sources.md) (compiled from the papers' text by a web-reading agent and passed on by the owner; unverified except the values marked in its verification section; inferred cells marked "(inf.)").
+[data/sources.md](data/sources.md) (compiled from the papers' text with LLM-assisted extraction; unverified except the values marked in its verification section; inferred cells marked "(inf.)").
 
 The package also gives the exact law for two alternatives: `higher`
 (`np.percentile(..., method="higher")`) and `conformal` (X_(k), k = ceil((n+1)(1-b)),
@@ -46,7 +46,7 @@ which never exceeds b in expectation but audits nothing when (n + 1) b < 1).
 Python 3.13 through uv; all dependencies are pinned wheels in `uv.lock`.
 
 ```bash
-uv run --python 3.13 pytest -q                                      # about 5 minutes
+uv run --python 3.13 pytest -q                                      # about a minute
 uv run --python 3.13 python -m auditlaw table --n 100 --budget 1    # CSV to stdout
 uv run --python 3.13 python -m auditlaw report                      # regenerate results/
 ```
