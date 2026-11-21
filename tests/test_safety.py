@@ -46,7 +46,10 @@ def test_binormal_safety_matches_np_percentile_simulation(auc):
         tpr = stats.norm.sf(thresholds(rule, honest, budget) - mu)
         fitted, target, rate = binormal_safety(rule, n, budget, auc)
         assert abs(tpr.mean() - fitted) <= 4 * tpr.std(ddof=1) / math.sqrt(draws)
-        assert target == pytest.approx(stats.norm.sf(stats.norm.isf(0.01) - mu))
+        # Independent of the sf/isf composition: attacks above the honest 99th percentile.
+        attacks = rng.normal(mu, 1.0, 400_000)
+        hit = (attacks > stats.norm.ppf(0.99)).mean()
+        assert abs(hit - target) <= 4 * math.sqrt(target * (1 - target) / attacks.size)
 
 
 def test_true_quantile_on_integer_scores():

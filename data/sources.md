@@ -89,6 +89,24 @@ Read from the primary sources (arXiv HTML; Attack Selection code read as text vi
 | Mean of 3 samples | corrected: GPT-4.1 mini only | §4.2: "we collect three suspicion scores from GPT-4.1 mini and take the average"; §4.3: "We only run Claude Sonnet 4.5 once as a monitor" |
 | Threshold rule, `>`/`>=`, in-sample/held-out | unverified (not stated in text read) | |
 
+### Row 15, METR monitorability (blog, 2026-01-19)
+
+| Value | Status | Evidence |
+|---|---|---|
+| 120 negative runs | verified | Limitations: "Even with 120 known negative runs, the threshold is determined by only ~6 of them." |
+| 5% FPR | verified | Methodology: "a 5% false positive rate on 'innocent' runs" |
+| Threshold re-fit per bootstrap | verified | footnote 6: "recalculate the 5% threshold, and use that to calculate the percent uncaught for that bootstrap sample" |
+| In-sample vs held-out | unverified (not stated) | |
+| Score scale 0-1 | verified; continuity not stated | Methodology: "assigns a number between 0 and 1" |
+
+### Row 10, Async Control (arXiv 2512.13526)
+
+| Value | Status | Evidence |
+|---|---|---|
+| 469 honest episodes | unverified verbatim (seen only in a model summary of App. A) | |
+| ~234 behind the threshold | still inferred | App. A (summary only) says the training set was half the honest episodes; §4.1 calibrates on "a training set of honest episode logs"; App. A (summary only) also says the forest was evaluated "on the held out 50% of benign episodes" and the target FPR adjusted "until we get to 1% or below". Train vs held-out calibration is not reconciled in the text read. |
+| 1% FPR, 99th percentile of RF score | verified | §3: "under a constraint of a 1% false positive rate on benign behaviour"; §4.1: "using a threshold of the 99th percentile of the random forest output score to enforce a 1% FPR" |
+
 ### Row 6, LinuxArena (arXiv 2604.15384)
 
 | Value | Status | Evidence |

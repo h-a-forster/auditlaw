@@ -27,7 +27,7 @@
 
 ## Proposed
 
-- Milestone 2a: verify the remaining 13 rows of data/sources.md against each paper and its code (n honest, b, threshold
+- Milestone 2a: verify the remaining 11 rows of data/sources.md (rows 5, 6, 8, 10, 12, 15 done) against each paper and its code (n honest, b, threshold
   rule, `>` vs `>=`, in-sample vs held-out, bootstrap re-fit); replace "(inf.)" entries; add
   page/line citations.
 - Milestone 2b: re-analyse public control-eval logs with `discrete.py` on their empirical
@@ -43,5 +43,5 @@
 - Safety with attack success correlated with score, and with multi-step trajectories.
 - Clustered (non-iid) honest scores: effective n for step-level thresholds (trajectory bootstrap).
 - Read the applied rows from data/sources.md instead of hard-coding them in report.py.
-- Review R6 minor: tests/test_exact.py:16 and tests/test_safety.py:49 restate the implementation;
-  replace with independent checks.
+- Review R6 minor: tests/test_exact.py:16 restates the mean formula; kept because the brief
+  mandates that exact test (independent checks: MC and integral-of-sf tests). test_safety.py fixed.
