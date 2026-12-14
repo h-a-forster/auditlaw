@@ -50,3 +50,13 @@ def test_to_csv_rejects_empty():
 
     with pytest.raises(ValueError):
         report.to_csv([])
+
+
+def test_figures_module_imports_without_matplotlib():
+    from pathlib import Path
+
+    from auditlaw import figures
+
+    fig_dir = Path(__file__).resolve().parents[1] / "results" / "figures"
+    for name in figures.FIGURES:
+        assert (fig_dir / name).is_file(), f"missing figure {name}"
