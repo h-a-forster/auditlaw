@@ -5,6 +5,7 @@
 ```bash
 uv run --python 3.13 pytest -q && uv run --python 3.13 python -m auditlaw table --n 100 --budget 1 | grep -F "199/10100"
 uv run --python 3.13 python -m auditlaw report && git diff --stat results/   # 2-3 min; results must not drift
+uv run --python 3.13 --with matplotlib python -m auditlaw figures            # regenerate results/figures/
 ```
 
 ## Invariants
@@ -36,7 +37,8 @@ uv run --python 3.13 python -m auditlaw report && git diff --stat results/   # 2
   a gap smaller than 4 MC standard errors at 200k draws, so tests cannot assert a direction.
 - `discrete_law` cost grows roughly as n^2 times big-integer size: n=500 takes ~7 s,
   n=1000 ~70 s.
-- `LinearUniformLaw.cdf` uses Gauss-Legendre with n/2+1 nodes, exact because the integrand
-  is a polynomial of degree n-1; do not lower the node count.
+- `LinearUniformLaw.cdf` and `.sf` use Gauss-Legendre with n/2+1 nodes, exact because both
+  integrands are polynomials of degree n-1; `.sf` integrates the positive upper-tail formula
+  directly to avoid `1 - cdf(r)` cancellation. Do not lower the node count.
 - Safety quadrature integrates against the Beta density over its bulk, not in quantile
   space (quantile-space Gauss-Legendre has an endpoint cusp and lost 1e-6 accuracy).
