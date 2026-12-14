@@ -15,15 +15,23 @@ independent, which gives the mean (n + 1 - j - g)/(n + 1) and the CDF below.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from fractions import Fraction
-from functools import lru_cache
+from functools import cache
 
 import mpmath
 import numpy as np
 from scipy import optimize, special, stats
 
-from .rules import RULES, conformal_index, higher_index, linear_index
+from .rules import RULES, _check_n, conformal_index, higher_index, linear_index
+
+
+def _check_prob(p: float) -> float:
+    p = float(p)
+    if math.isnan(p) or not 0.0 <= p <= 1.0:
+        raise ValueError(f"probability must be in [0, 1], got {p}")
+    return p
 
 
 @dataclass(frozen=True)
@@ -34,6 +42,9 @@ class OrderStatLaw:
     k: int
 
     def __post_init__(self):
+        _check_n(self.n)
+        if isinstance(self.k, bool) or not isinstance(self.k, int):
+            raise ValueError(f"order-statistic index must be an int, got {self.k!r}")
         if not 1 <= self.k <= self.n + 1:
             raise ValueError(f"order-statistic index {self.k} outside 1..{self.n + 1}")
 
@@ -48,7 +59,7 @@ class OrderStatLaw:
     mean_lower = mean_upper = mean
 
     @property
-    def lower(self) -> "OrderStatLaw":
+    def lower(self) -> OrderStatLaw:
         return self
 
     upper = lower
@@ -73,6 +84,7 @@ class OrderStatLaw:
         return float(self._beta.sf(r))
 
     def ppf(self, p: float) -> float:
+        p = _check_prob(p)
         return 0.0 if self.degenerate else float(self._beta.ppf(p))
 
 
@@ -84,12 +96,10 @@ def order_stat_cdf_binomial(n: int, k: int, r, dps: int = 50) -> mpmath.mpf:
     """
     with mpmath.workdps(dps):
         r = mpmath.mpf(r)
-        return mpmath.fsum(
-            mpmath.binomial(n, i) * (1 - r) ** i * r ** (n - i) for i in range(k)
-        )
+        return mpmath.fsum(mpmath.binomial(n, i) * (1 - r) ** i * r ** (n - i) for i in range(k))
 
 
-@lru_cache(maxsize=None)
+@cache
 def _legendre(nodes: int):
     return special.roots_legendre(nodes)
 
@@ -103,6 +113,7 @@ class LinearUniformLaw:
     g: Fraction
 
     def __post_init__(self):
+        _check_n(self.n)
         if not (1 <= self.j <= self.n - 1 and 0 < self.g < 1):
             raise ValueError(f"need 1 <= j <= n - 1 and 0 < g < 1, got j={self.j}, g={self.g}")
 
@@ -157,11 +168,47 @@ class LinearUniformLaw:
         return min(1.0, self.upper.cdf(r) + tail)
 
     def sf(self, r: float) -> float:
-        return 1.0 - self.cdf(r)
+        """P(R > r) = S_W(hi) + integral over w in [r, hi] of
+        f_W(w) * (1 - ((r - (1 - g) w) / (g w))^m), with hi = min(1, r / (1 - g)).
+
+        Both terms are non-negative (avoiding 1 - cdf(r) cancellation in the upper
+        tail), and the integrand is a polynomial of degree n - 1, so Gauss-Legendre
+        with n // 2 + 1 nodes integrates it exactly.
+        """
+        if r <= 0:
+            return 1.0
+        if r >= 1:
+            return 0.0
+        n, j, g = self.n, self.j, float(self.g)
+        m = n - j
+        hi = min(1.0, r / (1.0 - g))
+        x, wts = _legendre(n // 2 + 1)
+        w = 0.5 * (hi - r) * x + 0.5 * (hi + r)
+        with np.errstate(divide="ignore"):
+            log_fw = -special.betaln(m + 1, j) + m * np.log(w) + (j - 1) * np.log1p(-w)
+            ratio = np.clip((w - r) / (g * w), 0.0, 1.0)
+            prob_b = -np.expm1(m * np.log1p(-ratio))
+        mid = 0.5 * (hi - r) * float(np.dot(wts, np.exp(log_fw) * prob_b))
+        head = 0.0 if hi >= 1.0 else self.upper.sf(hi)
+        return min(1.0, head + mid)
 
     def ppf(self, p: float) -> float:
+        p = _check_prob(p)
+        if p == 0.0:
+            return 0.0
+        if p == 1.0:
+            return 1.0
         lo, hi = self.lower.ppf(p), self.upper.ppf(p)
-        return float(optimize.brentq(lambda r: self.cdf(r) - p, lo, hi, xtol=1e-15, rtol=1e-13))
+        if p > 0.5:
+            q = 1.0 - p
+            f = lambda r: q - self.sf(r)  # noqa: E731
+        else:
+            f = lambda r: self.cdf(r) - p  # noqa: E731
+        if f(lo) >= 0.0:
+            return lo
+        if f(hi) <= 0.0:
+            return hi
+        return float(optimize.brentq(f, lo, hi, xtol=1e-15, rtol=1e-13))
 
     def cdf_mp(self, r, dps: int = 30) -> mpmath.mpf:
         """Independent high-precision route: E over B of F_W(r / (1 - g B))."""

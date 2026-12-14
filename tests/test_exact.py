@@ -1,6 +1,6 @@
+import math
 from fractions import Fraction
 
-import numpy as np
 import pytest
 from scipy import integrate, stats
 
@@ -70,7 +70,9 @@ def test_order_statistic_cdf_matches_scipy_beta(rule, n, budget):
     for r in (b / 4, b / 2, b, 2 * b, 4 * b):
         assert law.cdf(r) == pytest.approx(beta.cdf(r), abs=1e-12)
         if n <= 200:  # first-principles binomial tail, no Beta function involved
-            assert float(order_stat_cdf_binomial(n, law.k, r)) == pytest.approx(beta.cdf(r), abs=1e-12)
+            assert float(order_stat_cdf_binomial(n, law.k, r)) == pytest.approx(
+                beta.cdf(r), abs=1e-12
+            )
 
 
 @pytest.mark.parametrize("n,budget", GRID)
@@ -83,3 +85,43 @@ def test_conformal_never_exceeds_budget_in_expectation(n, budget):
 def test_higher_is_the_lower_bracket_of_linear():
     for n, budget in GRID:
         assert rate_law("higher", n, budget) == rate_law("numpy_linear", n, budget).lower
+
+
+@pytest.mark.parametrize("n,budget", [(5000, "2"), (5000, "5"), (500, "5"), (100, "1")])
+def test_linear_sf_stays_inside_bracket_in_far_upper_tail(n, budget):
+    """sf(r) must avoid 1 - cdf(r) cancellation so it stays inside [lower.sf, upper.sf]."""
+    law = rate_law("numpy_linear", n, budget)
+    assert isinstance(law, LinearUniformLaw)
+    r = float(2 * budget_fraction(budget))
+    sf = law.sf(r)
+    assert law.lower.sf(r) < sf < law.upper.sf(r)
+    assert sf > 0.0
+
+
+def test_linear_sf_matches_high_precision_in_far_tail():
+    law = rate_law("numpy_linear", 50, "1")
+    assert isinstance(law, LinearUniformLaw)
+    for r in (0.1, 0.5, 0.7):
+        sf = law.sf(r)
+        # 1 - cdf_mp at 60 dps avoids cancellation even at 1e-26
+        ref = float(1 - law.cdf_mp(r, dps=60))
+        assert sf == pytest.approx(ref, rel=1e-11)
+
+
+@pytest.mark.parametrize("bad_p", [-0.1, 1.1, math.nan])
+def test_ppf_rejects_out_of_range_probability(bad_p):
+    for rule in ("numpy_linear", "higher", "conformal"):
+        law = rate_law(rule, 50, "1")
+        with pytest.raises(ValueError):
+            law.ppf(bad_p)
+
+
+def test_ppf_endpoints_and_extreme_g():
+    law = rate_law("numpy_linear", 100, "1")
+    assert law.ppf(0.0) == 0.0
+    assert law.ppf(1.0) == 1.0
+    for budget in ("0.999999999", "1.000000001"):
+        extreme = rate_law("numpy_linear", 100, budget)
+        for p in (1e-10, 0.5, 1.0 - 1e-10):
+            r = extreme.ppf(p)
+            assert extreme.lower.ppf(p) <= r <= extreme.upper.ppf(p)

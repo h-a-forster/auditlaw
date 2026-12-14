@@ -48,14 +48,27 @@ def test_marginals_and_deployed_rate():
     assert law.deployed_rate(math.inf) == 0
     assert sum(law.rate_law().values()) == 1
     assert law.mean_rate == sum(law.deployed_rate(t) * p for (t, _), p in law.joint.items())
-    assert law.prob_rate_above(Fraction(1, 5)) == sum(
-        p for (t, _), p in law.joint.items() if t < 1
-    )
+    assert law.prob_rate_above(Fraction(1, 5)) == sum(p for (t, _), p in law.joint.items() if t < 1)
 
 
 def test_pmf_must_sum_to_one():
     with pytest.raises(ValueError):
         discrete_law("higher", 5, 20, SUPPORT, (Fraction(1, 2), Fraction(1, 4), Fraction(1, 5)))
+
+
+def test_duplicate_support_points_rejected_even_with_zero_mass():
+    with pytest.raises(ValueError):
+        discrete_law("higher", 5, 20, (0, 0, 1), (0, Fraction(1, 2), Fraction(1, 2)))
+
+
+def test_top_tie_law_float_p_top_uses_decimal_repr():
+    from auditlaw.discrete import top_tie_law
+
+    assert top_tie_law("numpy_linear", 50, 1, 0.01) == top_tie_law(
+        "numpy_linear", 50, 1, Fraction(1, 100)
+    )
+    with pytest.raises(ValueError):
+        top_tie_law("numpy_linear", 50, 1, True)
 
 
 def test_np_percentile_simulation_agrees_with_exact_law():
@@ -78,7 +91,15 @@ def test_np_percentile_simulation_agrees_with_exact_law():
 
 
 @pytest.mark.parametrize("rule", ["numpy_linear", "higher", "conformal"])
-@pytest.mark.parametrize("n,budget,p_top", [(40, 2, Fraction(1, 30)), (60, 5, Fraction(1, 10)), (25, 10, Fraction(1, 7)), (50, "0.5", Fraction(1, 80))])
+@pytest.mark.parametrize(
+    "n,budget,p_top",
+    [
+        (40, 2, Fraction(1, 30)),
+        (60, 5, Fraction(1, 10)),
+        (25, 10, Fraction(1, 7)),
+        (50, "0.5", Fraction(1, 80)),
+    ],
+)
 def test_top_tie_law_equals_enumeration(rule, n, budget, p_top):
     from auditlaw.discrete import top_tie_law
 

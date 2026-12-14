@@ -30,7 +30,8 @@ audited, when k > n).
    0.304 at the true 1% quantile, while the `higher` rule
    understates it (0.262); with integer scores 0-10 ties make
    the realised rate lumpy (n=100, b=5%: expected rate 4.51%,
-   P(rate > 10%) = 0.015, against 3% at the true quantile).
+   P(rate > 10%) = 0.015, against
+   4% at the true quantile).
 3. The bias shrinks as 1/n and is negligible (expected rate within 10% of budget and
    P(rate > 2b) < 1%, for every continuous F) only in these cells:
    `numpy_linear`: n=200/b=5%, n=500/b=2%, n=500/b=5%, n=1000/b=2%, n=1000/b=5%, n=5000/b=0.5%, n=5000/b=1%, n=5000/b=2%, n=5000/b=5%.
@@ -40,10 +41,13 @@ audited, when k > n).
 ## Applied to published settings
 
 The n, b and score details below come from [data/sources.md](../data/sources.md), a table
-compiled from the papers' text with LLM-assisted extraction; inferred cells are marked "(inf.)". Rows checked against the papers so far (and Attack Selection's code) are listed, value
-by value, in that file's verification section; all other rows are unverified. All rows assume iid honest scores; step-level scores within a trajectory are
-dependent, so for step-level rows the effective n is smaller than the count shown. The numbers apply the law above to those n and b; they are
-not re-analyses of the papers' data, and they do not say any paper's safety figures are wrong.
+compiled from the papers' text with LLM-assisted extraction and checked against the primary
+sources (and Attack Selection's code); verification status for every row is recorded in that
+file's primary-source verification section, and inferred cells are marked "(inf.)". All rows
+assume iid honest scores; step-level scores within a trajectory are dependent, so for step-level
+rows the effective n is smaller than the count shown. The numbers apply the law above to those
+n and b; they are not re-analyses of the papers' data, and they do not say any paper's safety
+figures are wrong.
 Unless verified, each row assumes the paper fits the threshold with NumPy's linear percentile
 on n honest scores and catches with strict `>`, which most of these papers do not state.
 
@@ -59,7 +63,8 @@ on n honest scores and catches with strict `>`, which most of these papers do no
   P(rate > 1%) = 0.38.
   On the 219 fitting scores themselves it audits 2 of 219
   (0.91%). At their low end, b = 0.2%, the threshold
-  interpolates below the sample maximum and the expected rate is 3.3 x budget.
+  interpolates below the sample maximum and the expected rate is
+  3.3 x budget.
   Under a binormal monitor with AUC 0.95 (illustrative, not their monitor) expected safety at
   the fitted threshold is 0.460 against
   0.401 at the true 0.5% quantile. Their code catches with
@@ -78,9 +83,10 @@ on n honest scores and catches with strict `>`, which most of these papers do no
   attack scoring the top value is ever caught. Otherwise the rate is at least the top mass
   (0.091%). Under `>=` the same tie would instead audit every top-score action. Not
   stated in the text read: the threshold rule and the comparison; the step-wise budget is given
-  as 0.08% in one place and 0.09% in another. The top-score mass is one sentence, not a measured pmf.
+  as 0.08% in one place and 0.09% in another. The top-score mass is one sentence, not a
+  measured pmf.
 - **Not exposed.** BashArena's headline averages three GPT-4.1 mini scores per action and takes
-  its FPR from the Sonnet 4.5 honest runs on all 637 main tasks (quotes in data/sources.md, row 5), about
+  its FPR from the Sonnet 4.5 honest runs on all 637 main tasks (data/sources.md, row 5), about
   31,500 actions (inferred from 9,894 actions per 200 trajectories): the
   expected rate is 1.04 x budget. Retrying vs Resampling uses
   about 40,000 honest steps at 0.3% (inferred: 119 honest steps above the cut),
@@ -106,14 +112,14 @@ on n honest scores and catches with strict `>`, which most of these papers do no
 | 12 | Attack Selection (BigCodeBench) | 219 | 1 | 0.0136986 | 0.0144545 | 0.0136364 | 0.0181818 | 1.44545 | 0.0293266 | 0.208348 | 0.00909091 | 0.532957 | 0.499931 | verified as above |
 | 12 | Attack Selection (BigCodeBench), high end | 219 | 2 | 0.0228311 | 0.0243636 | 0.0227273 | 0.0272727 | 1.21818 | 0.0430966 | 0.0763412 | 0.0181818 | 0.623742 | 0.607353 | verified as above |
 | 15 | METR monitorability | 120 | 5 | 0.05 | 0.057438 | 0.0495868 | 0.0578512 | 1.14876 | 0.095616 | 0.0362847 | 0.0495868 | 0.761188 | 0.752166 | threshold re-fit inside bootstrap |
-| 10 | Async Control, held-out half | 234 | 1 | 0.0128205 | 0.0141702 | 0.012766 | 0.0170213 | 1.41702 | 0.028223 | 0.191874 | 0.00851064 | 0.530467 | 0.499931 | n inferred (half of 469); held-out fit |
+| 10 | Async Control, held-out half | 234 | 1 | 0.0128205 | 0.0141702 | 0.012766 | 0.0170213 | 1.41702 | 0.028223 | 0.191874 | 0.00851064 | 0.530467 | 0.499931 | n inferred (half of 469 vLLM/K8s); adjusted <=1%, env shift to IaC |
 | 3 | Ctrl-Z, if one score per task | 257 | 1 | 0.0116732 | 0.0137984 | 0.0116279 | 0.0155039 | 1.37984 | 0.0269488 | 0.171908 | 0.00775194 | 0.527734 | 0.499931 | inferred; per-step n unknown |
 | 9 | Basic Legibility Protocols | 499 | 2 | 0.0200401 | 0.02192 | 0.02 | 0.022 | 1.096 | 0.0336335 | 0.00950114 | 0.02 | 0.614959 | 0.607353 | in-sample; threshold re-fit per resample after jitter |
 | 16 | MALT | 1014 | 5 | 0.0502959 | 0.0508867 | 0.0502463 | 0.0512315 | 1.01773 | 0.0626811 | 4.2462e-09 | 0.0492611 | 0.753261 | 0.752166 | n inferred; rule not stated |
 | 2 | Greenblatt et al. | 1500 | 2 | 0.02 | 0.0206396 | 0.0199867 | 0.0206529 | 1.03198 | 0.0270127 | 1.00893e-05 | 0.0199867 | 0.609923 | 0.607353 | n inferred |
 | 5 | BashArena, Sonnet monitor (side analysis), step-wise | 9894 | 0.08 | 0.000808571 | 0.000900899 | 0.000808489 | 0.00090955 | 1.12612 | 0.00144482 | 0.0221633 | 0.000707428 | 0.210001 | 0.203345 | n actions verified; ignores the top-score ties; see tie table |
 | 5 | BashArena headline, GPT-4.1 mini monitor, step-wise | 31500 | 0.08 | 0.000825397 | 0.000831694 | 0.000825371 | 0.000857116 | 1.03962 | 0.00111478 | 6.42065e-05 | 0.000793626 | 0.205476 | 0.203345 | n inferred; mean of 3 scores; actions are not iid |
-| 8 | Retrying vs Resampling, step-wise | 40000 | 0.3 | 0.003 | 0.00302485 | 0.00299993 | 0.00302492 | 1.00828 | 0.00349015 | 0 | 0.00299993 | 0.337267 | 0.336656 | n inferred; ties broken; threshold re-fit per bootstrap |
+| 8 | Retrying vs Resampling, step-wise | 40000 | 0.3 | 0.003 | 0.00302485 | 0.00299993 | 0.00302492 | 1.00828 | 0.00349015 | 6.1138e-18 | 0.00299993 | 0.337267 | 0.336656 | n inferred; ties broken; threshold re-fit per bootstrap |
 | 7 | Logit ROCs, BashArena steps, FPR 1e-4 | 40000 | 0.01 | 0.0001 | 0.000124994 | 9.99975e-05 | 0.000124997 | 1.24994 | 0.000228819 | 0.0996003 | 9.99975e-05 | 0.0882992 | 0.0818338 | n = steps, not monitor samples |
 
 Ties (exact; the deployed rate is 0 when the threshold is on the top score, otherwise at least
@@ -193,8 +199,8 @@ exact under uniform scores (the CSV also has their distribution-free brackets).
 | 5000 | 0.1 | 0.001 | 5999/5001000 | 0.00119956 | 0.0009998 | 0.00119976 | 1.19956 | 0.000522641 | 0.0021011 | 0.0668338 |
 | 5000 | 0.5 | 0.005 | 1733/333400 | 0.00519796 | 0.004999 | 0.00519896 | 1.03959 | 0.00364548 | 0.00697495 | 6.67503e-05 |
 | 5000 | 1 | 0.01 | 5099/500100 | 0.010196 | 0.009998 | 0.010198 | 1.0196 | 0.0079763 | 0.0126381 | 1.83505e-08 |
-| 5000 | 2 | 0.02 | 1683/83350 | 0.020192 | 0.019996 | 0.020196 | 1.0096 | 0.0170336 | 0.0235683 | 1.33227e-15 |
-| 5000 | 5 | 0.05 | 1673/33340 | 0.05018 | 0.04999 | 0.05019 | 1.0036 | 0.0452073 | 0.0553571 | 0 |
+| 5000 | 2 | 0.02 | 1683/83350 | 0.020192 | 0.019996 | 0.020196 | 1.0096 | 0.0170336 | 0.0235683 | 1.28383e-15 |
+| 5000 | 5 | 0.05 | 1673/33340 | 0.05018 | 0.04999 | 0.05019 | 1.0036 | 0.0452073 | 0.0553571 | 2.4488e-38 |
 
 ## higher and conformal rules, continuous scores (exact for every continuous F)
 
@@ -267,7 +273,7 @@ Honest pmf (x1000, scores 0..10): 400, 250, 150, 80, 50, 30, 20, 10, 6, 3, 1.
 Attack pmf (x100): 5, 5, 5, 5, 5, 5, 10, 10, 15, 15, 20.
 q_b is the smallest score with P(honest > q_b) <= b. All values exact (rational) before rounding.
 Ties put the threshold on an integer most of the time, so the strict `>` audits only scores
-above it, and the realised rate jumps between the tail masses (1%, 2%, 3%, 6%, ...).
+above it, and the realised rate jumps between the tail masses (0.1%, 0.4%, 1%, 2%, 4%, 7%, ...).
 
 | n | b % | rule | q_b | rate at q_b | E in-sample | E rate | P(rate > 2b) | P(rate = 0) | E safety (fitted) | safety at q_b |
 |---|---|---|---|---|---|---|---|---|---|---|

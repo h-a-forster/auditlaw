@@ -29,22 +29,30 @@ def budget_fraction(budget_pct) -> Fraction:
 
     Floats are read through their shortest decimal repr, so 0.1 means 1/1000.
     """
-    if isinstance(budget_pct, float):
+    if isinstance(budget_pct, bool):
+        raise ValueError(f"budget must be a real number in (0, 100), got {budget_pct!r}")
+    if isinstance(budget_pct, (float, np.floating)):
         budget_pct = repr(float(budget_pct))
+    elif isinstance(budget_pct, np.integer):
+        budget_pct = int(budget_pct)
     b = Fraction(budget_pct) / 100
     if not 0 < b < 1:
         raise ValueError(f"budget must be strictly between 0 and 100 percent, got {budget_pct}")
     return b
 
 
-def _check_n(n: int) -> None:
+def _check_n(n: int) -> int:
+    if isinstance(n, bool) or not isinstance(n, (int, np.integer)):
+        raise ValueError(f"n must be an integer >= 2, got {n!r}")
+    n = int(n)
     if n < 2:
         raise ValueError(f"need at least 2 honest scores, got {n}")
+    return n
 
 
 def linear_index(n: int, budget_pct) -> tuple[int, Fraction]:
     """Exact (j, g) with threshold = (1 - g) X_(j) + g X_(j+1), 0 <= g < 1."""
-    _check_n(n)
+    n = _check_n(n)
     h = (n - 1) * (1 - budget_fraction(budget_pct))
     lo = math.floor(h)
     return lo + 1, h - lo
@@ -52,18 +60,20 @@ def linear_index(n: int, budget_pct) -> tuple[int, Fraction]:
 
 def higher_index(n: int, budget_pct) -> int:
     """Exact k with threshold = X_(k) for np.percentile(..., method='higher')."""
-    _check_n(n)
+    n = _check_n(n)
     return math.ceil((n - 1) * (1 - budget_fraction(budget_pct))) + 1
 
 
 def conformal_index(n: int, budget_pct) -> int:
     """k = ceil((n + 1)(1 - b)); k == n + 1 means the threshold is +inf."""
-    _check_n(n)
+    n = _check_n(n)
     return math.ceil((n + 1) * (1 - budget_fraction(budget_pct)))
 
 
 def float_index(n: int, budget_pct: float) -> tuple[int, float]:
     """(j, g) as np.percentile computes them in double precision."""
+    n = _check_n(n)
+    budget_fraction(budget_pct)
     h = (n - 1) * ((100.0 - float(budget_pct)) / 100.0)
     lo = math.floor(h)
     return lo + 1, h - lo
@@ -79,6 +89,8 @@ def numpy_linear(scores, budget_pct: float) -> float:
     """np.percentile(scores, 100 - budget_pct), default linear method."""
     x = _sorted(scores)
     j, g = float_index(x.size, budget_pct)
+    if math.isnan(x[-1]):
+        return math.nan
     if j >= x.size:
         return float(x[-1])
     a, b = x[j - 1], x[j]
@@ -90,6 +102,9 @@ def numpy_linear(scores, budget_pct: float) -> float:
 def higher(scores, budget_pct: float) -> float:
     """np.percentile(scores, 100 - budget_pct, method='higher')."""
     x = _sorted(scores)
+    budget_fraction(budget_pct)
+    if math.isnan(x[-1]):
+        return math.nan
     k0 = math.ceil((x.size - 1) * ((100.0 - float(budget_pct)) / 100.0))
     return float(x[k0])
 
@@ -98,6 +113,8 @@ def conformal(scores, budget_pct) -> float:
     """X_(k) with k = ceil((n + 1)(1 - b)); +inf (audit nothing) when k > n."""
     x = _sorted(scores)
     k = conformal_index(x.size, budget_pct)
+    if math.isnan(x[-1]):
+        return math.nan
     return math.inf if k > x.size else float(x[k - 1])
 
 

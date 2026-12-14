@@ -58,13 +58,40 @@ def test_exact_indices():
     assert rules.conformal_index(50, 1) == 51
 
 
-@pytest.mark.parametrize("bad", [0, 100, -1, 150])
+@pytest.mark.parametrize("bad", [0, 100, -1, 150, True, False, math.nan, math.inf])
 def test_budget_outside_open_interval_is_refused(bad):
     with pytest.raises(ValueError):
         rules.budget_fraction(bad)
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+    for rule in rules.RULES:
+        with pytest.raises(ValueError):
+            rules.threshold(rule, x, bad)
+    with pytest.raises(ValueError):
+        rules.float_index(5, bad)
 
 
-@pytest.mark.parametrize("n", GRID_N + (51, 73))
+@pytest.mark.parametrize("bad_n", [0, 1, -5, True, 2.5])
+def test_invalid_n_is_refused(bad_n):
+    for fn in (rules.linear_index, rules.higher_index, rules.conformal_index, rules.float_index):
+        with pytest.raises(ValueError):
+            fn(bad_n, 1)
+
+
+def test_numpy_scalar_budgets_accepted():
+    assert rules.budget_fraction(np.int64(1)) == Fraction(1, 100)
+    assert rules.budget_fraction(np.float64(0.5)) == Fraction(1, 200)
+    assert rules.budget_fraction(np.float32(0.5)) == Fraction(1, 200)
+
+
+def test_nan_scores_propagate_like_np_percentile():
+    x = np.array([1.0, 2.0, 3.0, np.nan])
+    assert math.isnan(rules.numpy_linear(x, 50))
+    assert math.isnan(rules.higher(x, 50))
+    assert math.isnan(rules.conformal(x, 1))
+    assert math.isnan(float(np.percentile(x, 50)))
+
+
+@pytest.mark.parametrize("n", (*GRID_N, 51, 73))
 @pytest.mark.parametrize("budget", GRID_B)
 def test_in_sample_count_closed_form(n, budget):
     """Continuous scores: numpy_linear audits ceil((n - 1) b) of its own n honest scores."""

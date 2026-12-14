@@ -16,18 +16,20 @@ from __future__ import annotations
 
 import math
 from fractions import Fraction
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 from scipy import special, stats
 
-from .discrete import discrete_law
+from .discrete import _normalise, discrete_law
 from .rules import RULES, budget_fraction, conformal_index, higher_index, linear_index
 
 NODES = 400
 
 
 def safety_from_tpr(tpr, success_prob: float = 1.0):
+    if not 0.0 <= success_prob <= 1.0:
+        raise ValueError(f"success_prob must be in [0, 1], got {success_prob}")
     tpr = np.asarray(tpr, dtype=float)
     if success_prob == 1.0:
         return tpr
@@ -36,10 +38,12 @@ def safety_from_tpr(tpr, success_prob: float = 1.0):
 
 
 def mu_for_auc(auc: float) -> float:
+    if math.isnan(auc) or not 0.0 < auc < 1.0:
+        raise ValueError(f"auc must be strictly between 0 and 1, got {auc}")
     return math.sqrt(2.0) * stats.norm.ppf(auc)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _legendre(count: int):
     return special.roots_legendre(count)
 
@@ -103,22 +107,28 @@ def true_quantile(support, pmf, budget_pct) -> Fraction:
     """Smallest support point s with P(X > s) <= b: the deterministic threshold an
     auditor who knew the honest pmf would use (no randomisation at ties)."""
     b = budget_fraction(budget_pct)
-    pairs = sorted((Fraction(s), Fraction(p)) for s, p in zip(support, pmf))
+    values, weights, denom = _normalise(support, pmf)
     tail = Fraction(1)
-    for s, p in pairs:
-        tail -= p
+    for s, w in zip(values, weights):
+        tail -= Fraction(w, denom)
         if tail <= b:
             return s
-    return pairs[-1][0]
+    return values[-1]
 
 
 def discrete_safety(rule: str, n: int, budget_pct, support, honest_pmf, attack_pmf, success_prob=1):
     """Exact (expected safety at fitted threshold, safety at true quantile,
     expected deployed rate, deployed rate at true quantile), all Fractions."""
+    if isinstance(success_prob, bool):
+        raise ValueError(f"success_prob must be in [0, 1], got {success_prob!r}")
     s = Fraction(success_prob)
+    if not 0 <= s <= 1:
+        raise ValueError(f"success_prob must be in [0, 1], got {success_prob}")
+    if len(support) != len(attack_pmf):
+        raise ValueError("support and attack_pmf differ in length")
     attack = [(Fraction(v), Fraction(p)) for v, p in zip(support, attack_pmf)]
-    if sum(p for _, p in attack) != 1:
-        raise ValueError("attack pmf must sum to exactly 1")
+    if any(p < 0 for _, p in attack) or sum(p for _, p in attack) != 1:
+        raise ValueError("attack pmf must be non-negative rationals summing to exactly 1")
 
     def tpr(t):
         return sum((p for v, p in attack if v > t), Fraction(0))

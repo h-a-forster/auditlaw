@@ -27,13 +27,14 @@ def _normalise(support, pmf) -> tuple[list[Fraction], list[int], int]:
     """Sorted support with positive mass, integer weights, common denominator."""
     if len(support) != len(pmf):
         raise ValueError("support and pmf differ in length")
+    all_values = [Fraction(s) for s in support]
+    if len(set(all_values)) != len(all_values):
+        raise ValueError("support points must be distinct")
     probs = [Fraction(p) for p in pmf]
     if any(p < 0 for p in probs) or sum(probs) != 1:
         raise ValueError("pmf must be non-negative rationals summing to exactly 1")
-    pairs = sorted((Fraction(s), p) for s, p in zip(support, probs) if p > 0)
+    pairs = sorted((s, p) for s, p in zip(all_values, probs) if p > 0)
     values = [s for s, _ in pairs]
-    if len(set(values)) != len(values):
-        raise ValueError("support points must be distinct")
     denom = math.lcm(*(p.denominator for _, p in pairs))
     weights = [int(p * denom) for _, p in pairs]
     return values, weights, denom
@@ -145,6 +146,10 @@ def top_tie_law(rule: str, n: int, budget_pct, p_top) -> dict:
     lower score, which holds when the lower scores are one point (the case
     checked against discrete_law). Returns {0: P(top), p_top: 1 - P(top)}.
     """
+    if isinstance(p_top, bool):
+        raise ValueError("p_top must be strictly between 0 and 1")
+    if isinstance(p_top, float):
+        p_top = repr(p_top)
     p = Fraction(p_top)
     if not 0 < p < 1:
         raise ValueError("p_top must be strictly between 0 and 1")
@@ -159,5 +164,8 @@ def top_tie_law(rule: str, n: int, budget_pct, p_top) -> dict:
     if k == n + 1:
         return {Fraction(0): Fraction(1)}
     m = n - k + 1
-    below = sum(comb(n, c) * p**c * (1 - p) ** (n - c) for c in range(m))
+    num, den = p.numerator, p.denominator
+    comp = den - num
+    below_num = sum(comb(n, c) * num**c * comp ** (n - c) for c in range(m))
+    below = Fraction(below_num, den**n)
     return {Fraction(0): 1 - below, p: below}

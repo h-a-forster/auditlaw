@@ -5,7 +5,8 @@ from auditlaw.rules import budget_fraction, linear_index
 
 
 def test_inferred_sample_sizes_match_source_table():
-    # data/sources.md rows 5, 7, 8: ~31.5k actions (n*b ~ 25), ~40k steps (n*b ~ 120), ~40k steps (n*b ~ 4).
+    # data/sources.md rows 5, 7, 8:
+    # ~31.5k actions (n*b ~ 25), ~40k steps (n*b ~ 120), ~40k steps (n*b ~ 4).
     assert report.BASHARENA_HEADLINE_N == 31_500
     assert report.RETRY_RESAMPLE_N == 40_000
     exposed = {(n, b) for _, _, n, b, _ in report.EXPOSED}
@@ -24,4 +25,28 @@ def test_attack_selection_threshold_position():
 
 def test_ordinal():
     assert [report._ordinal(k) for k in (1, 2, 3, 4, 11, 12, 13, 21, 22)] == [
-        "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]
+        "1st",
+        "2nd",
+        "3rd",
+        "4th",
+        "11th",
+        "12th",
+        "13th",
+        "21st",
+        "22nd",
+    ]
+
+
+def test_discrete_prose_matches_true_quantile_rate():
+    from auditlaw.safety import true_quantile
+
+    q5 = true_quantile(report.DISCRETE_SUPPORT, report.DISCRETE_HONEST, "5")
+    rate_q5 = sum(p for s, p in zip(report.DISCRETE_SUPPORT, report.DISCRETE_HONEST) if s > q5)
+    assert rate_q5 == Fraction(4, 100)
+
+
+def test_to_csv_rejects_empty():
+    import pytest
+
+    with pytest.raises(ValueError):
+        report.to_csv([])
