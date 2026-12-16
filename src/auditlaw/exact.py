@@ -15,6 +15,7 @@ independent, which gives the mean (n + 1 - j - g)/(n + 1) and the CDF below.
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass
 from fractions import Fraction
@@ -417,7 +418,7 @@ class LinearQuadratureLaw:
                     lo = wk
                     lv_lo = level
         knots.append(b)
-        return list(zip(knots[:-1], knots[1:]))
+        return list(itertools.pairwise(knots))
 
     def cdf(self, r: float) -> float:
         if r <= 0:

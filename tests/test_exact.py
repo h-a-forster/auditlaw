@@ -133,7 +133,9 @@ def test_ppf_endpoints_and_extreme_g():
             assert extreme.lower.ppf(p) <= r <= extreme.upper.ppf(p)
 
 
-@pytest.mark.parametrize("n,budget", [(50, "1"), (100, "1"), (219, "0.5"), (1000, "2"), (5000, "0.1")])
+@pytest.mark.parametrize(
+    "n,budget", [(50, "1"), (100, "1"), (219, "0.5"), (1000, "2"), (5000, "0.1")]
+)
 def test_quadrature_matches_uniform_exact(n, budget):
     u_ref = rate_law("numpy_linear", n, budget)
     u_q = rate_law("numpy_linear", n, budget, dist=stats.uniform())
