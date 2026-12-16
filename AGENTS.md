@@ -12,7 +12,8 @@ uv run --python 3.13 --with matplotlib python -m auditlaw figures            # r
 
 - `rules.numpy_linear` is bit-identical to `np.percentile(x, 100 - b)`; it copies
   numpy's `_lerp`, which switches to `b - d*(1-g)` at g >= 0.5. Re-check after any numpy bump.
-- Exact quantities (means, discrete laws) are `Fraction`; floats only for CDFs and quantiles.
+- Exact quantities (means, `discrete_law`) are `Fraction`; floats only for CDFs, quantiles,
+  `LinearQuadratureLaw` (`rate_law(..., dist=...)`), and `fast_discrete_law`.
 - Order statistics are 1-based (X_(1) smallest). `conformal` index n + 1 means threshold +inf.
 - Deployed rate is R = P(new honest > t) with strict `>`, matching ControlArena line 77.
 - `sim.py` must call `np.percentile` itself, never `rules.py`; it is the independent check.
@@ -35,8 +36,9 @@ uv run --python 3.13 --with matplotlib python -m auditlaw figures            # r
 - The uniform-exact `numpy_linear` law is not distribution-free; only its bracket is.
   Under normal scores at n=100, b=1% the mean is 0.019629 (quadrature) vs 0.019703 uniform:
   a gap smaller than 4 MC standard errors at 200k draws, so tests cannot assert a direction.
-- `discrete_law` cost grows roughly as n^2 times big-integer size: n=500 takes ~7 s,
-  n=1000 ~70 s.
+- `discrete_law` uses the binomial complement for small budgets (n=500 ~10 ms, n=1000 ~50 ms
+  at b=1%), but still uses big integers; for n >= 1000 or large budgets use `fast_discrete_law`
+  (float64 `binom.pmf`/`betainc`, milliseconds at n=40,000, ~1e-13 accuracy).
 - `LinearUniformLaw.cdf` and `.sf` use Gauss-Legendre with n/2+1 nodes, exact because both
   integrands are polynomials of degree n-1; `.sf` integrates the positive upper-tail formula
   directly to avoid `1 - cdf(r)` cancellation. Do not lower the node count.

@@ -4,7 +4,13 @@ from fractions import Fraction
 import pytest
 from scipy import integrate, stats
 
-from auditlaw.exact import LinearUniformLaw, OrderStatLaw, order_stat_cdf_binomial, rate_law
+from auditlaw.exact import (
+    LinearQuadratureLaw,
+    LinearUniformLaw,
+    OrderStatLaw,
+    order_stat_cdf_binomial,
+    rate_law,
+)
 from auditlaw.rules import budget_fraction
 
 GRID_N = (50, 100, 200, 500, 1000, 5000)
@@ -125,3 +131,77 @@ def test_ppf_endpoints_and_extreme_g():
         for p in (1e-10, 0.5, 1.0 - 1e-10):
             r = extreme.ppf(p)
             assert extreme.lower.ppf(p) <= r <= extreme.upper.ppf(p)
+
+
+@pytest.mark.parametrize(
+    "n,budget", [(50, "1"), (100, "1"), (219, "0.5"), (1000, "2"), (5000, "0.1")]
+)
+def test_quadrature_matches_uniform_exact(n, budget):
+    u_ref = rate_law("numpy_linear", n, budget)
+    u_q = rate_law("numpy_linear", n, budget, dist=stats.uniform())
+    assert isinstance(u_q, LinearQuadratureLaw)
+    assert u_q.mean == pytest.approx(float(u_ref.mean), rel=1e-12, abs=1e-14)
+    for p in (0.05, 0.5, 0.95):
+        r = u_ref.ppf(p)
+        assert u_q.cdf(r) == pytest.approx(u_ref.cdf(r), abs=1e-12)
+        assert u_q.sf(r) == pytest.approx(u_ref.sf(r), abs=1e-12)
+        assert u_q.ppf(p) == pytest.approx(r, rel=1e-12, abs=1e-14)
+    assert rate_law("numpy_linear", 101, "1", dist=stats.norm()) == OrderStatLaw(101, 100)
+
+
+@pytest.mark.parametrize(
+    "dist",
+    [stats.norm(), stats.lognorm(s=1.0), stats.expon(), stats.beta(2, 5)],
+)
+def test_quadrature_non_uniform_consistency_and_brackets(dist):
+    law = rate_law("numpy_linear", 100, "1", dist=dist)
+    assert isinstance(law, LinearQuadratureLaw)
+    assert float(law.mean_lower) < law.mean < float(law.mean_upper)
+    hi = law.upper.ppf(1 - 1e-13)
+    integral, _ = integrate.quad(law.sf, 0, hi, limit=200, epsabs=1e-13, epsrel=1e-11)
+    assert law.mean == pytest.approx(integral, rel=1e-7)
+    for p in (0.05, 0.5, 0.95):
+        r = law.ppf(p)
+        assert law.lower.ppf(p) <= r <= law.upper.ppf(p)
+        assert law.cdf(r) == pytest.approx(p, abs=1e-10)
+        assert law.cdf(r) + law.sf(r) == pytest.approx(1.0, abs=1e-12)
+    assert law.ppf(0.0) == 0.0 and law.ppf(1.0) == 1.0
+    assert law.cdf(0.0) == 0.0 and law.cdf(1.0) == 1.0
+    assert law.sf(0.0) == 1.0 and law.sf(1.0) == 0.0
+
+
+def test_quadrature_matches_safety_normal_and_mc_simulation():
+    from auditlaw.safety import expected_at_fitted_normal
+    from auditlaw.sim import simulate
+
+    # Exponential has a closed-form mean: E[W] * E[V^g] = ((m+1)/(n+1)) * (m/(m+g)).
+    law_exp = rate_law("numpy_linear", 100, "1", dist=stats.expon())
+    assert law_exp.mean == pytest.approx(200 / 10201, rel=1e-14, abs=1e-15)
+
+    law_norm = rate_law("numpy_linear", 100, "1", dist=stats.norm())
+    ref_mean = expected_at_fitted_normal("numpy_linear", 100, "1", stats.norm.sf)
+    assert law_norm.mean == pytest.approx(ref_mean, rel=1e-7)
+
+    # Far upper tail stays strictly inside the distribution-free bracket.
+    far = rate_law("numpy_linear", 500, "5", dist=stats.norm())
+    r = float(2 * budget_fraction("5"))
+    assert far.lower.sf(r) < far.sf(r) < far.upper.sf(r)
+
+    # Independent check against np.percentile simulation on a skewed distribution.
+    dist = stats.lognorm(s=1.0)
+    n, budget, draws = 50, 5, 100_000
+    rates, _ = simulate(dist, n, budget, draws, seed=42)["numpy_linear"]
+    law = rate_law("numpy_linear", n, budget, dist=dist)
+    se = rates.std(ddof=1) / math.sqrt(draws)
+    assert abs(rates.mean() - law.mean) <= 4 * se
+    for p in (0.05, 0.5, 0.95):
+        assert abs((rates <= law.ppf(p)).mean() - p) <= 4 * math.sqrt(p * (1 - p) / draws)
+
+
+def test_quadrature_validation():
+    with pytest.raises(ValueError):
+        rate_law("numpy_linear", 100, "1", dist=stats.norm(), nodes=4)
+    with pytest.raises(ValueError):
+        rate_law("numpy_linear", 100, "1", dist=stats.norm(), nodes=True)
+    with pytest.raises(ValueError):
+        rate_law("numpy_linear", 100, "1", dist=object())

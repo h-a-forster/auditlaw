@@ -1,11 +1,12 @@
 import itertools
 import math
+import time
 from collections import defaultdict
 from fractions import Fraction
 
 import pytest
 
-from auditlaw.discrete import discrete_law
+from auditlaw.discrete import discrete_law, empirical_pmf, fast_discrete_law, top_tie_law
 from auditlaw.sim import simulate_discrete
 
 SUPPORT = (0, 1, 3)
@@ -101,8 +102,73 @@ def test_np_percentile_simulation_agrees_with_exact_law():
     ],
 )
 def test_top_tie_law_equals_enumeration(rule, n, budget, p_top):
-    from auditlaw.discrete import top_tie_law
-
     law = discrete_law(rule, n, budget, (0, 1), (1 - p_top, p_top))
     expected = {r: p for r, p in top_tie_law(rule, n, budget, p_top).items() if p > 0}
     assert law.rate_law() == expected
+
+
+@pytest.mark.parametrize("rule", ["numpy_linear", "higher", "conformal"])
+@pytest.mark.parametrize("n", [2, 4, 6])
+@pytest.mark.parametrize("budget", [5, 25, 50, 75])
+def test_fast_discrete_law_matches_exact_small_n(rule, n, budget):
+    ex = discrete_law(rule, n, budget, SUPPORT, PMF)
+    fa = fast_discrete_law(rule, n, budget, SUPPORT, PMF)
+    keys = set(ex.joint) | set(fa.joint)
+    for k in keys:
+        assert fa.joint.get(k, 0.0) == pytest.approx(float(ex.joint.get(k, 0)), abs=1e-13)
+    assert sum(fa.joint.values()) == pytest.approx(1.0, abs=1e-12)
+
+
+@pytest.mark.parametrize("rule", ["numpy_linear", "higher", "conformal"])
+@pytest.mark.parametrize("n,budget", [(100, "1"), (500, "5"), (1000, "1"), (1000, "5")])
+def test_fast_discrete_law_matches_exact_large_n(rule, n, budget):
+    from auditlaw.report import DISCRETE_HONEST, DISCRETE_SUPPORT
+    from auditlaw.rules import budget_fraction
+
+    ex = discrete_law(rule, n, budget, DISCRETE_SUPPORT, DISCRETE_HONEST)
+    fa = fast_discrete_law(rule, n, budget, DISCRETE_SUPPORT, DISCRETE_HONEST)
+    keys = set(ex.joint) | set(fa.joint)
+    max_err = max(abs(float(ex.joint.get(k, 0)) - fa.joint.get(k, 0.0)) for k in keys)
+    assert max_err < 1e-12
+    assert fa.mean_rate == pytest.approx(float(ex.mean_rate), abs=1e-13)
+    assert fa.mean_in_sample_fraction == pytest.approx(float(ex.mean_in_sample_fraction), abs=1e-13)
+    two_b = 2 * budget_fraction(budget)
+    assert fa.prob_rate_above(two_b) == pytest.approx(float(ex.prob_rate_above(two_b)), abs=1e-12)
+    assert sum(fa.joint.values()) == pytest.approx(1.0, abs=1e-11)
+
+
+def test_fast_discrete_law_n_ge_1000_speed_and_top_tie():
+    from auditlaw.report import DISCRETE_HONEST, DISCRETE_SUPPORT
+
+    # Exact discrete_law at n=1000, b=1% is now fast too (< 2s vs ~70s before).
+    t0 = time.perf_counter()
+    ex = discrete_law("numpy_linear", 1000, "1", DISCRETE_SUPPORT, DISCRETE_HONEST)
+    assert time.perf_counter() - t0 < 2.0
+    assert sum(ex.joint.values()) == 1
+
+    # fast_discrete_law handles published large-n settings in milliseconds.
+    for n, budget in ((1000, "1"), (9894, "0.08"), (40_000, "0.3")):
+        t0 = time.perf_counter()
+        fa = fast_discrete_law("numpy_linear", n, budget, DISCRETE_SUPPORT, DISCRETE_HONEST)
+        assert time.perf_counter() - t0 < 1.0
+        assert sum(fa.joint.values()) == pytest.approx(1.0, abs=1e-10)
+
+    # BashArena Sonnet top-tie case (n=9894, b=0.08%, 9/9894 at top score).
+    p_top = Fraction(9, 9894)
+    tt = top_tie_law("numpy_linear", 9894, "0.08", p_top)
+    fa_tt = fast_discrete_law("numpy_linear", 9894, "0.08", (0, 1), (1 - p_top, p_top))
+    for r, p in tt.items():
+        assert fa_tt.rate_law().get(r, 0.0) == pytest.approx(float(p), abs=1e-10)
+
+
+def test_empirical_pmf_and_validation():
+    support, pmf = empirical_pmf([3, 1, 0, 1, 0.5])
+    assert support == (Fraction(0), Fraction(1, 2), Fraction(1), Fraction(3))
+    assert pmf == (Fraction(1, 5), Fraction(1, 5), Fraction(2, 5), Fraction(1, 5))
+    assert sum(pmf) == 1
+    law = fast_discrete_law("numpy_linear", 50, "5", support, pmf)
+    assert sum(law.joint.values()) == pytest.approx(1.0, abs=1e-12)
+
+    for bad in ([], [math.nan], [math.inf], [True]):
+        with pytest.raises(ValueError):
+            empirical_pmf(bad)
