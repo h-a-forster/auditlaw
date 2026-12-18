@@ -1,5 +1,28 @@
 # auditlaw
 
+**In plain English:** AI safety monitors score actions for suspicious behavior and flag the riskiest ones for human review. Because human review is expensive, teams pick a fixed "audit budget"—say, reviewing the top 1% of normal traffic—by setting the cutoff at the 99th percentile of a small sample of honest runs (often via `np.percentile`). When that calibration sample is small, the estimated cutoff is noisy and biased low: in deployment, it quietly flags roughly twice as much honest traffic as budgeted, which in turn inflates how safe the monitor appears to be.
+
+`auditlaw` derives the exact finite-sample probability distribution of the deployed audit rate for three threshold rules (`numpy_linear`, `higher`, and `conformal`) on both continuous and discrete scores, and quantifies the resulting bias across published AI-control evaluations:
+- **NumPy's default percentile overspends by ~2× at small sample budgets:** At `n = 100` honest calibration scores and a 1% audit budget, `np.percentile` (linear) delivers an expected deployed audit rate of **1.970%** (with a **40.1%** chance of exceeding 2%); at `n = 50, b = 1%`, it overspends by **2.92×** in expectation.
+- **Inflated audit rates bias measured safety upward:** Under a binormal monitor (`AUC = 0.90`, `n = 100`, `b = 1%`), `numpy_linear` inflates expected measured safety from **0.304** to **0.373** (+7.0 pp), while discrete integer scores (0–10) cause abrupt jumps across tied tail masses.
+- **Split-conformal cutoff guarantees the budget exactly:** Using the order statistic `k = ceil((n + 1)(1 - b))` guarantees an expected deployed audit rate `<= b` for every sample size `n`, every budget `b`, and every continuous score distribution—eliminating overspending across small-sample benchmarks (such as *Attack Selection*, where `n = 219, b = 0.5%` yields **1.90×** expected overspend under `numpy_linear`).
+
+<details>
+<summary>Key terms (plain English)</summary>
+
+- **Audit budget ($b$):** The target fraction of normal (honest) traffic a monitoring system is allowed to flag for expensive human review (e.g., 1%).
+- **Empirical percentile (`np.percentile`):** Estimating a cutoff from a finite calibration sample of $n$ honest scores rather than knowing the true underlying score distribution.
+- **Realised audit rate ($R$):** The actual fraction of *fresh* honest traffic flagged in deployment by the fitted threshold—a random variable that fluctuates from calibration sample to calibration sample.
+- **Order statistic ($X_{(k)}$):** The $k$-th smallest score in a sorted calibration sample; selecting $k = \lceil (n + 1)(1 - b) \rceil$ gives an exact distribution-free Beta law for $R$.
+- **Split-conformal threshold:** A finite-sample calibration rule that adds `+1` to the sample size when choosing the order statistic so expected false alarms never exceed the budget $b$.
+- **Discrete score lumpiness / top-score ties:** When a monitor outputs coarse integer scores (e.g., 0–10), many actions share the exact same score, causing strict `>` cutoffs to jump abruptly or audit zero actions when the cutoff lands on the maximum score.
+
+</details>
+
+---
+
+## Technical Overview
+
 Exact finite-sample law of the realised audit rate when an AI-control audit threshold is an
 empirical percentile of $n$ honest suspicion scores, and the bias this induces in measured
 "safety at audit budget $b$".
